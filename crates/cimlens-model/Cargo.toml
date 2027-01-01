@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-model"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 description = "In-memory object store for CIM models: built from graphs, queried without copying, changed"
 license = "MIT"

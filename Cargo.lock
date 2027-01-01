@@ -452,7 +452,7 @@ checksum = "6e4de3bc4ea267985becf712dc6d9eed8b04c953b3fcfb339ebc87acd9804901"
 
 [[package]]
 name = "cimlens"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens-cimxml",
  "cimlens-diff",
@@ -469,7 +469,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-app"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "cimlens-cimxml",
@@ -497,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-cimxml"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens-model",
  "cimlens-plugin",
@@ -510,7 +510,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-curves"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "serde",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-diagrams"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "cimlens-cimxml",
@@ -529,7 +529,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-diff"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens-cimxml",
  "cimlens-model",
@@ -539,7 +539,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-differences"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "cimlens-cimxml",
@@ -547,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-map"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "serde",
@@ -556,7 +556,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-mcp"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "cimlens-cimxml",
@@ -570,7 +570,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-model"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens-plugin",
  "foldhash 0.1.5",
@@ -584,7 +584,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-plugin"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "foldhash 0.1.5",
  "serde",
@@ -594,7 +594,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-plugin-demo"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "cimlens-cimxml",
@@ -604,7 +604,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-query"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "cimlens-cimxml",
@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-regions"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "cimlens-cimxml",
@@ -627,7 +627,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-rules"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "cimlens-cimxml",
@@ -642,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "cimlens-wasm"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "cimlens",
  "cimlens-cimxml",

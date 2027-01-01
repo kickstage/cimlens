@@ -1,7 +1,7 @@
 {
   "name": "@cimlens/plugin-kit",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0",
   "license": "MIT",
   "description": "What the user interface of a CIMlens plugin is written against and built with",
   "type": "module",

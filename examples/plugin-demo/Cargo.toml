@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-plugin-demo"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 description = "An example of a CIMlens plugin: one of each thing a plugin can bring"
 license = "MIT"

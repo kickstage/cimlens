@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-map"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 description = "The map for CIMlens: the geographical location a model brings along, as stations and lines"
 license = "MIT"

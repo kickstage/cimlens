@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-curves"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 description = "Curves and tables for CIMlens: the points of a tap changer table, a capability curve and the like, gathered into rows"
 license = "MIT"
