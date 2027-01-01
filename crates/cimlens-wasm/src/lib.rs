@@ -247,10 +247,12 @@ impl Runtime {
         wasm.hash(&mut hasher);
         let kept = folder.join(format!("made-{:016x}.cwasm", hasher.finish()));
         // Safe as far as the file is what was written here: it lies in the application's own folder, and one
-        // made by another version of the runtime is refused.
-        let component = match unsafe { Component::deserialize_file(&self.engine, &kept) } {
-            Ok(component) => component,
-            Err(_) => {
+        // made by another version of the runtime is refused. It is read, not mapped: macOS ends a signed
+        // application that runs code from pages of a file it did not sign.
+        let read = std::fs::read(&kept).ok().and_then(|made| unsafe { Component::deserialize(&self.engine, made) }.ok());
+        let component = match read {
+            Some(component) => component,
+            None => {
                 let component = Component::new(&self.engine, wasm).map_err(|e| format!("This is not a plugin CIMlens can run: {e}"))?;
                 if let Ok(made) = component.serialize() {
                     let _ = std::fs::write(&kept, made);
