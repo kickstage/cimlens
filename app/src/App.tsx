@@ -13,6 +13,7 @@ import Rules from "./Rules";
 import Standards from "./Standards";
 import PluginManager from "./PluginManager";
 import { Mcp, Sections, Updates, type Section } from "./Settings";
+import { AskSharing } from "./Sharing";
 import About from "./About";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -125,6 +126,7 @@ function Dialogs() {
   const Own = st.pluginOwn ? dialogFor(st.pluginOwn.key) : undefined;
   return (
     <>
+      {st.sharing?.asking ? <AskSharing /> : null}
       {st.palette ? <Palette studio={st.mode === "studio"} onClose={closePalette} onPick={app.goTo} onDefine={paletteDefine} onTable={paletteTable} /> : null}
       {st.rulesDialog ? <Rules onClose={() => app.setRulesDialog(false)} onRun={app.runRules} onStandards={() => (app.setRulesDialog(false), app.setStandards(true))} /> : null}
       {st.xmlOf ? <XmlDialog label={st.xmlOf.label} tag={st.xmlOf.tag} files={st.xmlOf.files} onClose={() => app.setXmlOf(null)} /> : null}

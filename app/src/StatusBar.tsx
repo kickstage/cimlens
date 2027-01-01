@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Hint } from "@/components/hint";
 import { cn } from "@/lib/utils";
+import { SharingStatus } from "./Sharing";
 import * as app from "./state";
 import { clock, useApp } from "./state";
 
@@ -63,23 +64,6 @@ export function RunBar() {
 }
 
 const STATUS_LINK = "cursor-pointer hover:underline";
-
-/** How much of this window AI clients of the MCP server get to see. Shown while the server runs, so that it is never a surprise. */
-function Shared(props: { scopes: string[]; kept: boolean; model: boolean }) {
-  const has = (scope: string) => props.scopes.includes(scope);
-  const [text, tip] = has("change")
-    ? ["AI clients can change this model", "Clients of the MCP server read the data of this window and change it."]
-    : has("read")
-      ? ["AI clients can read this model", "Clients of the MCP server read the data of this window: objects, values, query results."]
-      : has("outline")
-        ? ["AI clients see this model in outline", "Clients of the MCP server see which classes this model has and how many objects, and no names or values."]
-        : [props.kept ? "Workspace kept from AI clients" : "AI clients: standards only", "Clients of the MCP server read the standards and work in the studio. They see nothing of the model."];
-  return (
-    <span className={cn(STATUS_LINK, props.model && has("read") ? "text-foreground" : undefined)} title={`${tip} Click to change.`} onClick={() => app.setSettings({ section: "mcp" })}>
-      {text}
-    </span>
-  );
-}
 
 export function StatusBar() {
   const st = useApp();
@@ -153,7 +137,7 @@ export function StatusBar() {
           )}
         </>
       )}
-      {st.sharing?.running ? <Shared scopes={st.sharing.scopes} kept={st.sharing.private} model={!!o} /> : null}
+      {st.sharing?.running && o ? <SharingStatus /> : null}
       {update ? (
         <span className={cn(STATUS_LINK, "text-primary")} title="A newer version of the app. Click to download it." onClick={() => app.setAbout({ look: false })}>
           Version {update.version} available

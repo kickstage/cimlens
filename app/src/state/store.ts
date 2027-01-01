@@ -122,7 +122,7 @@ export type State = {
   refAt: Prop | null;
   /** Counts up when the window comes to the front: the menu is told again what applies to it. */
   focused: number;
-  /** How much of this window AI clients get to see; none until asked. */
+  /** Whether AI clients may work with the data of this window; none until looked up. */
   sharing: Sharing | null;
 };
 
@@ -248,7 +248,7 @@ export const profileOn = (names: string[]) => {
 export const unset = () => (detail()?.missing ?? []).filter((m) => profileOn(m.profiles));
 export const overlay = () => {
   const st = s();
-  return !!st.sourceForm || !!st.pluginForm || !!st.pluginOwn || !!st.pluginDone || !!st.studioForm || !!st.about || !!st.settings || st.rulesDialog || st.changesDialog || st.palette || !!st.xmlOf || !!st.comparison || !!st.refAt || !!st.refNew;
+  return !!st.sourceForm || !!st.pluginForm || !!st.pluginOwn || !!st.pluginDone || !!st.studioForm || !!st.about || !!st.settings || st.rulesDialog || st.changesDialog || st.palette || !!st.xmlOf || !!st.comparison || !!st.refAt || !!st.refNew || !!st.sharing?.asking;
 };
 
 // Simple switches.

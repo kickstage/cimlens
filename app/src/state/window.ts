@@ -21,6 +21,8 @@ import { editStep, newLike, deleteObject, duplicate_, changedOutside } from "./e
 
 /** How much of this window AI clients get to see, as it is now. */
 export const askSharing = async () => set({ sharing: await invoke<Sharing>("mcp_sharing").catch(() => null) });
+/** The user's answer for this workspace: clients may work with its data, may not, or (null) are to ask again. */
+export const share = async (allow: boolean | null) => set({ sharing: await invoke<Sharing>("mcp_share", { allow }).catch(() => null) });
 
 /** What the plugins bring as they are now: data sources, entries, file formats and their own user interfaces. */
 const brought = async () => {
@@ -408,6 +410,8 @@ export function start() {
       visit({ query: true });
     }),
   );
+  // A client wants the data of this workspace and the user has not said yet: they are asked.
+  keep(win.listen("mcp-ask", () => void askSharing()));
   void askSharing();
   keep(
     getCurrentWebview().onDragDropEvent((e) => {

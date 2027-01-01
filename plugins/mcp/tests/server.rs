@@ -2,14 +2,28 @@
 
 use cimlens::view::Session;
 use cimlens_cimxml::fixtures::{store, EQ};
-use cimlens_mcp::{input, Mcp, Scope, Scopes, Tool, Tools};
+use cimlens_mcp::{input, Mcp, Tool, Tools};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// The model tools on a model of the fixtures, and one tool that changes something.
-struct Desk(Mutex<Session>);
+/// The model tools on a model of the fixtures, and one tool that changes something. What the user
+/// said about sharing the data is `said`; asked, they give `answer`, and `asked` counts how often.
+struct Desk {
+    session: Mutex<Session>,
+    said: Mutex<Option<bool>>,
+    /// None: they leave the question standing.
+    answer: Option<bool>,
+    asked: AtomicUsize,
+}
+
+impl Desk {
+    fn new(said: Option<bool>, answer: Option<bool>) -> Arc<Desk> {
+        Arc::new(Desk { session: Mutex::new(Session::new(store(&[("m_EQ.xml", EQ)]))), said: Mutex::new(said), answer, asked: AtomicUsize::new(0) })
+    }
+}
 
 impl Tools for Desk {
     fn list(&self) -> Vec<Tool> {
@@ -18,11 +32,20 @@ impl Tools for Desk {
         all
     }
 
-    fn call(&self, name: &str, args: &Value, granted: Scopes) -> Result<Value, String> {
+    fn shared(&self, ask: bool) -> Option<bool> {
+        let mut said = self.said.lock().unwrap();
+        if said.is_none() && ask {
+            self.asked.fetch_add(1, Ordering::SeqCst);
+            *said = self.answer;
+        }
+        *said
+    }
+
+    fn call(&self, name: &str, args: &Value, shared: bool) -> Result<Value, String> {
         if name == "touch" {
             return Ok(json!({ "touched": true }));
         }
-        cimlens_mcp::tools::call(&mut self.0.lock().unwrap(), name, args, granted).unwrap_or_else(|| Err(format!("There is no tool {name}")))
+        cimlens_mcp::tools::call(&mut self.session.lock().unwrap(), name, args, shared).unwrap_or_else(|| Err(format!("There is no tool {name}")))
     }
 }
 
@@ -62,12 +85,12 @@ fn tool(port: u16, token: &str, name: &str, args: Value) -> Result<Value, String
     }
 }
 
-fn server(dir: &std::path::Path, scopes: &[Scope]) -> (Mcp, u16, String) {
-    let desk = Arc::new(Desk(Mutex::new(Session::new(store(&[("m_EQ.xml", EQ)])))));
+fn server(dir: &std::path::Path, desk: Arc<Desk>) -> (Mcp, u16, String) {
+    std::fs::create_dir_all(dir).unwrap();
     let server = Mcp::new(desk, "CIMlens", "0.0.1");
     server.attach(dir.join("mcp.json"));
     let port = free_port();
-    let status = server.set(Some(true), Some(scopes.to_vec()), Some(port)).unwrap();
+    let status = server.set(Some(true), Some(port)).unwrap();
     assert!(status.running, "{}", status.error);
     (server, port, status.token)
 }
@@ -81,7 +104,7 @@ fn scratch(name: &str) -> std::path::PathBuf {
 #[test]
 fn a_client_is_let_in_by_the_token_and_reads_the_model() {
     let dir = scratch("reads");
-    let (server, port, token) = server(&dir, &[Scope::Read]);
+    let (server, port, token) = server(&dir, Desk::new(Some(true), None));
 
     // Off until switched on, and the settings are kept.
     assert!(token.len() >= 32);
@@ -102,12 +125,14 @@ fn a_client_is_let_in_by_the_token_and_reads_the_model() {
     assert_eq!(ask(port, &token, "initialize", json!({ "protocolVersion": "1999-01-01" }))["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(ask(port, &token, "nonsense", json!({}))["error"]["code"], -32601);
 
-    // What changes something is not offered, and not run, while changes are off.
+    // Every tool is offered, and one that changes something says so.
     let tools = ask(port, &token, "tools/list", json!({}));
     let names: Vec<&str> = tools["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
-    assert!(names.contains(&"model_summary") && names.contains(&"query") && !names.contains(&"touch"), "{names:?}");
+    assert!(names.contains(&"model_summary") && names.contains(&"query") && names.contains(&"touch"), "{names:?}");
     assert!(tools["result"]["tools"].as_array().unwrap().iter().all(|t| t["inputSchema"]["type"] == "object" && t["description"].as_str().is_some_and(|d| !d.is_empty())));
-    assert!(tool(port, &token, "touch", json!({})).unwrap_err().contains("changing the model"));
+    let touch = tools["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "touch").unwrap();
+    assert_eq!(touch["annotations"]["readOnlyHint"], false);
+    assert_eq!(tool(port, &token, "touch", json!({})).unwrap()["touched"], true);
 
     let summary = tool(port, &token, "model_summary", json!({})).unwrap();
     assert_eq!(summary["model"], true);
@@ -151,89 +176,83 @@ fn a_client_is_let_in_by_the_token_and_reads_the_model() {
     assert_ne!(renewed, token);
     assert_eq!(send(port, "POST", &token, "", "{}").0, 401);
     assert_eq!(ask(port, &renewed, "ping", json!({}))["result"], json!({}));
-    assert!(!server.set(Some(false), None, None).unwrap().running);
+    assert!(!server.set(Some(false), None).unwrap().running);
     assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
-fn what_changes_something_is_offered_once_changes_are_allowed() {
-    let dir = scratch("changes");
-    let (server, port, token) = server(&dir, &Scope::ALL);
-    let tools = ask(port, &token, "tools/list", json!({}));
-    let touch = tools["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "touch").expect("offered");
-    assert_eq!(touch["annotations"]["readOnlyHint"], false);
-    assert_eq!(tool(port, &token, "touch", json!({})).unwrap()["touched"], true);
-
-    // A port that is taken says so and leaves the server switched on for when it is free.
+fn a_port_that_is_taken_says_so() {
+    let dir = scratch("port");
+    let (server, _, _) = server(&dir, Desk::new(Some(true), None));
+    // The server stays switched on for when the port is free.
     let taken = TcpListener::bind("127.0.0.1:0").unwrap();
-    let status = server.set(None, None, Some(taken.local_addr().unwrap().port())).unwrap();
+    let status = server.set(None, Some(taken.local_addr().unwrap().port())).unwrap();
     assert!(status.enabled && !status.running && !status.error.is_empty(), "{status:?}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
-fn names(port: u16, token: &str) -> Vec<String> {
-    let tools = ask(port, token, "tools/list", json!({}));
-    tools["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect()
-}
+const DATA: [&str; 7] = ["query", "get_object", "list_objects", "search_objects", "list_problems", "list_changes", "touch"];
 
 #[test]
-fn without_the_scope_for_it_a_client_sees_nothing_of_the_data() {
-    let dir = scratch("standards");
-    // What a server starts with: the standards, the studio and queries handed over.
-    let (server, port, token) = server(&dir, &cimlens_mcp::USUAL);
-    assert_eq!(server.status().scopes, cimlens_mcp::USUAL);
+fn the_user_is_asked_once_by_the_first_tool_that_wants_the_data() {
+    let dir = scratch("asked");
+    let desk = Desk::new(None, Some(true));
+    let (_server, port, token) = server(&dir, desk.clone());
 
-    // Tools that show the data are not spoken of, and not run for one who knows their names.
-    let offered = names(port, &token);
-    assert!(offered.iter().any(|n| n == "describe_schema") && offered.iter().any(|n| n == "model_summary"), "{offered:?}");
-    for hidden in ["query", "get_object", "list_objects", "search_objects", "list_problems", "list_changes", "touch"] {
-        assert!(!offered.iter().any(|n| n == hidden), "{hidden} is offered");
-        let refused = tool(port, &token, hidden, json!({ "sparql": "SELECT * WHERE { ?s ?p ?o }", "id": "x", "query": "a" })).unwrap_err();
-        assert!(refused.contains("switched off"), "{hidden}: {refused}");
-    }
-
-    // The summary says that there is a model and that it is kept back, and nothing of it.
+    // What shows nothing of the model asks nobody and tells nothing of it.
+    assert!(tool(port, &token, "search_schema", json!({ "query": "Breaker" })).unwrap()["matching"].as_u64().unwrap() > 0);
     let summary = tool(port, &token, "model_summary", json!({})).unwrap();
-    assert_eq!(summary["model"], true);
+    assert_eq!((summary["model"].as_bool(), summary["data_shared"].as_bool()), (Some(true), Some(false)));
     for kept in ["classes", "files", "problems", "resources", "profiles", "prefixes", "changes"] {
         assert!(summary.get(kept).is_none(), "{kept} is told: {summary}");
     }
-    assert!(summary["sharing"]["kept_from_you"].as_array().is_some_and(|k| k.len() == 4), "{summary}");
-    // The schema is there to read all the same.
-    assert!(tool(port, &token, "search_schema", json!({ "query": "Breaker" })).unwrap()["matching"].as_u64().unwrap() > 0);
-    let hello = ask(port, &token, "initialize", json!({ "protocolVersion": "2025-06-18" }));
-    assert!(hello["result"]["instructions"].as_str().unwrap().contains("keeps the data"));
+    assert_eq!(desk.asked.load(Ordering::SeqCst), 0);
 
-    // In outline: classes and counts, and still no file names and no tool that reads.
-    server.set(None, Some(vec![Scope::Outline]), None).unwrap();
-    let summary = tool(port, &token, "model_summary", json!({})).unwrap();
-    assert!(summary["classes"].as_array().is_some_and(|c| !c.is_empty()), "{summary}");
-    assert!(summary["files"].is_number(), "file names are told: {summary}");
-    assert!(!names(port, &token).iter().any(|n| n == "query"));
-
-    // What works on the data reads it: the one scope brings the others it leans on.
-    let status = server.set(None, Some(vec![Scope::Change]), None).unwrap();
-    assert_eq!(status.scopes, [Scope::Standards, Scope::Outline, Scope::Read, Scope::Change]);
-    assert!(tool(port, &token, "model_summary", json!({})).unwrap()["files"].is_array());
+    // The first tool that wants the data has the user asked; they say yes, and it runs. Nobody is asked again.
+    assert!(tool(port, &token, "list_problems", json!({})).is_ok());
     assert_eq!(tool(port, &token, "touch", json!({})).unwrap()["touched"], true);
+    assert_eq!(desk.asked.load(Ordering::SeqCst), 1);
+    let summary = tool(port, &token, "model_summary", json!({})).unwrap();
+    assert!(summary["classes"].as_array().is_some_and(|c| !c.is_empty()) && summary["files"].is_array(), "{summary}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
-fn settings_from_before_scopes_keep_what_they_allowed() {
-    for (kept, expected) in [
-        (json!({ "enabled": false, "changes": true, "port": 1, "token": "t" }), Scope::ALL.to_vec()),
-        (json!({ "enabled": false, "changes": false, "port": 1, "token": "t" }), vec![Scope::Standards, Scope::HandOver, Scope::Outline, Scope::Read]),
-        (json!({}), cimlens_mcp::USUAL.to_vec()),
-    ] {
-        let dir = scratch("kept");
-        std::fs::write(dir.join("mcp.json"), kept.to_string()).unwrap();
-        let server = Mcp::new(Arc::new(Desk(Mutex::new(Session::new(store(&[("m_EQ.xml", EQ)]))))), "CIMlens", "0.0.1");
-        assert_eq!(server.attach(dir.join("mcp.json")).scopes, expected, "{kept}");
-        // Written back as scopes, without the switch of old.
-        let now: Value = serde_json::from_slice(&std::fs::read(dir.join("mcp.json")).unwrap()).unwrap();
-        assert!(now["scopes"].is_array() && now.get("changes").is_none(), "{now}");
-        let _ = std::fs::remove_dir_all(dir);
+fn a_user_who_says_no_keeps_the_data() {
+    let dir = scratch("kept");
+    let desk = Desk::new(None, Some(false));
+    let (_server, port, token) = server(&dir, desk.clone());
+    for name in DATA {
+        let refused = tool(port, &token, name, json!({ "sparql": "SELECT * WHERE { ?s ?p ?o }", "id": "x", "query": "a", "class": "Breaker" })).unwrap_err();
+        assert!(refused.contains("keeps the data"), "{name}: {refused}");
     }
+    // Asked once, by the first of them.
+    assert_eq!(desk.asked.load(Ordering::SeqCst), 1);
+
+    // A user who does not answer is asked again by the next call, and the client is told to wait for them.
+    let quiet = Desk::new(None, None);
+    let (_other, port, token) = server(&dir.join("quiet"), quiet.clone());
+    assert!(tool(port, &token, "query", json!({ "sparql": "ASK { ?s ?p ?o }" })).unwrap_err().contains("not answered yet"));
+    assert!(tool(port, &token, "query", json!({ "sparql": "ASK { ?s ?p ?o }" })).unwrap_err().contains("not answered yet"));
+    assert_eq!(quiet.asked.load(Ordering::SeqCst), 2);
+    assert_eq!(tool(port, &token, "model_summary", json!({})).unwrap()["data_shared"], false);
+    // The schema is there to read all the same, and a client is told how to go about it.
+    assert!(tool(port, &token, "describe_schema", json!({ "name": "Breaker" })).is_ok());
+    let hello = ask(port, &token, "initialize", json!({ "protocolVersion": "2025-06-18" }));
+    assert!(hello["result"]["instructions"].as_str().unwrap().contains("show_query"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn settings_of_an_earlier_version_are_read() {
+    // What earlier versions kept beside these (scopes, a switch for changes) is dropped: the data is asked for now.
+    let dir = scratch("earlier");
+    std::fs::write(dir.join("mcp.json"), json!({ "enabled": false, "changes": true, "scopes": ["read", "change"], "port": 4711, "token": "t" }).to_string()).unwrap();
+    let server = Mcp::new(Desk::new(None, Some(true)), "CIMlens", "0.0.1");
+    let status = server.attach(dir.join("mcp.json"));
+    assert_eq!((status.enabled, status.port, status.token.as_str()), (false, 4711, "t"));
+    let now: Value = serde_json::from_slice(&std::fs::read(dir.join("mcp.json")).unwrap()).unwrap();
+    assert!(now.get("scopes").is_none() && now.get("changes").is_none(), "{now}");
+    let _ = std::fs::remove_dir_all(dir);
 }

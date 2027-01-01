@@ -4,7 +4,7 @@
 //! pushed to a client, so there is no stream to open and no session to keep. The endpoint listens
 //! on this computer only and wants the token with every message.
 
-use crate::{Scope, Scopes, Tools};
+use crate::Tools;
 use serde_json::{json, Value};
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,37 +17,17 @@ const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-0
 /// A message larger than this is not read.
 const LARGEST: u64 = 8 << 20;
 
-/// What a client is told with the first answer: how to go about a model, as far as it is let.
-fn instructions(granted: Scopes) -> String {
-    let mut said = String::from(
-        "CIMlens is a desktop application for power system models in the Common Information Model (CIM, CGMES): \
+/// What a client is told with the first answer: how to go about a model, and that its data is the user's to share.
+const INSTRUCTIONS: &str = "CIMlens is a desktop application for power system models in the Common Information Model (CIM, CGMES): \
 the data of a model, the problems found in it, and the schema (standards and the user's own profiles) it is read against. \
 Every tool works on the window in front. Start with model_summary. Classes and attributes go by their names as the standard writes them \
-(ACLineSegment, IdentifiedObject.name) or by their IRIs; describe_schema and search_schema say what the standard has. ",
-    );
-    if granted.has(Scope::Read) {
-        said.push_str("Objects go by their mRID. Use query (SPARQL) for questions across many objects, get_object for one, list_problems for what is wrong. ");
-    } else {
-        said.push_str(
-            "The user keeps the data of the model to themselves: you cannot read objects, values, query results or problems, and there is no tool that would. \
-Do not ask the user to paste data. ",
-        );
-        if granted.has(Scope::Outline) {
-            said.push_str("model_summary gives the model in outline: its classes with how many objects each has, and its profiles. ");
-        }
-    }
-    if granted.has(Scope::HandOver) {
-        said.push_str(if granted.has(Scope::Read) {
-            "show_query puts a query into the window for the user to look at and run themselves. "
-        } else {
-            "To answer a question about the data, write a SPARQL query and hand it over with show_query: it appears in the window, the user runs it and sees the answer; you are only told whether it is well-formed. "
-        });
-    }
-    if granted.has(Scope::Change) {
-        said.push_str("Changes are made in the open window, where the user sees them and can undo them; nothing is written to a file unless an export tool is called.");
-    }
-    said
-}
+(ACLineSegment, IdentifiedObject.name) or by their IRIs; describe_schema and search_schema say what the standard has. \
+The data of a model is the user's to share, workspace by workspace. The schema, the studio and show_query work without it. \
+The first tool that reads or changes the data makes CIMlens ask the user whether AI clients may work with this workspace, and waits for the answer. \
+If they say no, such tools answer that the data is kept back: do not call them again for that workspace and do not ask the user to paste data. \
+Write a SPARQL query instead and hand it over with show_query: it appears in the window, the user runs it and sees the answer; you are only told whether it is well-formed. \
+Where the data is shared, objects go by their mRID: use query (SPARQL) for questions across many objects, get_object for one, list_problems for what is wrong. \
+Changes are made in the open window, where the user sees them and can undo them; nothing is written to a file unless an export tool is called.";
 
 /// A running endpoint. It stops when this is dropped.
 pub struct Running {
@@ -68,8 +48,6 @@ impl Drop for Running {
 pub struct Serving {
     pub tools: Arc<dyn Tools>,
     pub token: String,
-    /// What clients may do.
-    pub scopes: Scopes,
     pub name: String,
     pub version: String,
 }
@@ -176,7 +154,7 @@ pub fn answer(serving: &Serving, message: &Value) -> Option<Value> {
                 "protocolVersion": version,
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "cimlens", "title": serving.name, "version": serving.version },
-                "instructions": instructions(serving.scopes),
+                "instructions": INSTRUCTIONS,
             }))
         }
         "ping" => Ok(json!({})),
@@ -191,13 +169,12 @@ pub fn answer(serving: &Serving, message: &Value) -> Option<Value> {
     })
 }
 
-/// The tools as a client is told of them: those it has the scopes for. The others it never hears of.
+/// The tools as a client is told of them. Whether one that works on the data runs is the user's to say, per workspace.
 fn listed(serving: &Serving) -> Vec<Value> {
     serving
         .tools
         .list()
         .into_iter()
-        .filter(|t| serving.scopes.lacks(t.needs).is_none())
         .map(|t| {
             json!({
                 "name": t.name,
@@ -210,19 +187,29 @@ fn listed(serving: &Serving) -> Vec<Value> {
         .collect()
 }
 
+/// What a client can do where the data is kept from it.
+const KEPT: &str = "The schema can be read (describe_schema, search_schema), the studio worked in, and a query handed to the user with show_query.";
+
 fn call(serving: &Serving, params: &Value) -> Result<Value, (i64, String)> {
     let name = params["name"].as_str().ok_or((-32602, "A tool is called by its name".to_string()))?;
     let Some(tool) = serving.tools.list().into_iter().find(|t| t.name == name) else {
         return Err((-32602, format!("There is no tool {name}")));
     };
     let said = |text: String, failed: bool| json!({ "content": [{ "type": "text", "text": text }], "isError": failed });
-    if let Some(scope) = serving.scopes.lacks(tool.needs) {
-        return Ok(said(format!("{name} takes {}, which the user has switched off for AI clients in CIMlens (Settings → MCP).", scope.label()), true));
+    // The user is asked, the first time, by the call that wants the data; a tool that does not is told how things stand.
+    let shared = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serving.tools.shared(tool.data))).unwrap_or(Some(false));
+    if tool.data && shared != Some(true) {
+        let why = match shared {
+            None => "CIMlens is asking the user whether AI clients may work with this workspace, and they have not answered yet. Tell them to look at the CIMlens window, and call the tool again once they have.",
+            _ => "the user keeps the data of this workspace from AI clients. Do not ask again for this workspace.",
+        };
+        return Ok(said(format!("{name} works on the data of the model: {why} {KEPT}"), true));
     }
+    let shared = shared == Some(true);
     let empty = json!({});
     let args = params.get("arguments").filter(|a| a.is_object()).unwrap_or(&empty);
     // A tool that fails unexpectedly says so; the endpoint goes on.
-    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serving.tools.call(name, args, serving.scopes)));
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serving.tools.call(name, args, shared)));
     Ok(match done {
         Ok(Ok(value)) => said(value.to_string(), false),
         Ok(Err(e)) => said(e, true),

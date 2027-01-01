@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 import { Segmented, type Segment } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { SharingChoice } from "./Sharing";
 import * as app from "./state";
 import { useApp } from "./state";
-import type { Scope, Sharing } from "./state/types";
 
 /** The parts of the settings: what CIMlens runs with whatever model is open. */
 export type Section = "plugins" | "standards" | "mcp" | "updates";
@@ -71,7 +71,7 @@ export function Updates(props: { nav: ReactNode; onClose: () => void; onLook: ()
   );
 }
 
-type Server = { enabled: boolean; scopes: Scope[]; port: number; running: boolean; address: string; token: string; error: string };
+type Server = { enabled: boolean; port: number; running: boolean; address: string; token: string; error: string };
 
 /** One line a client is set up with, and a button that copies it. */
 function Copied(props: { label: string; text: string; shown?: string }) {
@@ -98,66 +98,24 @@ function Copied(props: { label: string; text: string; shown?: string }) {
   );
 }
 
-/** What clients may do, as the user picks it: each level holds the one before. */
-const LEVELS: { id: string; label: string; says: string; scopes: Scope[] }[] = [
-  {
-    id: "standards",
-    label: "Standards only",
-    says: "Clients read the standards and your profiles, work in the studio, and hand you queries to run. They see nothing of the model you have open.",
-    scopes: ["standards", "studio", "hand_over"],
-  },
-  {
-    id: "read",
-    label: "Read the model",
-    says: "Clients also read the model: its objects and values, query results, problems and changes.",
-    scopes: ["standards", "studio", "hand_over", "outline", "read"],
-  },
-  {
-    id: "work",
-    label: "Work on the model",
-    says: "Clients also change the model, run rule sets and what plugins brought, and write exports.",
-    scopes: ["standards", "studio", "hand_over", "outline", "read", "change", "run"],
-  },
-];
-
-/** The single switches behind the levels. What needs another is switched with it by the server. */
-const SWITCHES: { scope: Scope; label: string; data: boolean }[] = [
-  { scope: "studio", label: "Change the studio: projects, classes, attributes", data: false },
-  { scope: "hand_over", label: "Hand over queries for you to run", data: false },
-  { scope: "outline", label: "See the model in outline: classes and counts, no names or values", data: true },
-  { scope: "read", label: "Read the model's data", data: true },
-  { scope: "change", label: "Change the model", data: true },
-  { scope: "run", label: "Run rule sets and plugins, write exports", data: true },
-];
-
-const same = (a: Scope[], b: Scope[]) => a.length === b.length && b.every((s) => a.includes(s));
-
 /**
- * The MCP server: what AI clients on this computer may do with the window in front. Off until switched
- * on, and then without sight of the model until the user says so; a client is let in by the token shown here.
+ * The MCP server, which lets AI clients on this computer work with the window in front. Off until switched
+ * on; a client is let in by the token shown here. The data of a workspace it gets only once the user, asked
+ * when a client first wants it, has allowed it.
  */
 export function Mcp(props: { nav: ReactNode; onClose: () => void }) {
   const [server, setServer] = useState<Server | null>(null);
   const [error, setError] = useState("");
   const [bare, setBare] = useState(false);
-  const [single, setSingle] = useState(false);
-  const sharing = useApp((st) => st.sharing);
+  const model = useApp((st) => !!st.opened);
   useEffect(() => {
     invoke<Server>("mcp_status").then(setServer);
     void app.askSharing();
   }, []);
-  const change = (args: { enabled?: boolean; scopes?: Scope[] }) =>
+  const change = (args: { enabled?: boolean }) =>
     invoke<Server>("mcp_set", args)
       .then((now) => (setServer(now), setError(""), void app.askSharing()))
       .catch((e) => setError(String(e)));
-  const keep = (on: boolean) => invoke<Sharing>("mcp_private", { on }).then(() => app.askSharing());
-  /** Switch one permission. What leans on one that goes off goes with it; what one needs is added by the server. */
-  const flip = (scope: Scope, on: boolean) => {
-    if (!server) return;
-    const leaning: Scope[] = scope === "outline" ? ["read", "change", "run"] : scope === "read" ? ["change", "run"] : [];
-    change({ scopes: on ? [...server.scopes, scope] : server.scopes.filter((s) => s !== scope && !leaning.includes(s)) });
-  };
-  const level = server ? LEVELS.find((l) => same(server.scopes, l.scopes)) : undefined;
   const hidden = (text: string) => (server && !bare ? text.replaceAll(server.token, "••••••••") : text);
   const command = server ? `claude mcp add --transport http cimlens ${server.address} --header "Authorization: Bearer ${server.token}"` : "";
   const config = server ? JSON.stringify({ mcpServers: { cimlens: { type: "http", url: server.address, headers: { Authorization: `Bearer ${server.token}` } } } }, null, 2) : "";
@@ -184,50 +142,28 @@ export function Mcp(props: { nav: ReactNode; onClose: () => void }) {
       <DialogBody className="flex-1 pb-1">
         {server ? (
           <>
-            <p className="mt-0.5 mb-1.5">
-              AI clients that speak the Model Context Protocol, such as Claude, can work with the window in front. You decide how much of it they get: what a client reads goes to whoever runs the model behind it.
-            </p>
+            <p className="mt-0.5 mb-1.5">AI clients that speak the Model Context Protocol, such as Claude, can work with the window in front.</p>
             <label className={item()}>
               <Checkbox checked={server.enabled} onCheckedChange={(on) => change({ enabled: on === true })} />
               Run the MCP server
             </label>
-            <h3 className="mt-2.5 mb-1 text-xs font-semibold text-muted-foreground">What clients may do</h3>
-            {LEVELS.map((l) => (
-              <label key={l.id} className={cn(item(), "h-auto items-start py-1 whitespace-normal")}>
-                <input type="radio" name="mcp-level" className="mt-[3px] accent-primary" checked={level?.id === l.id} onChange={() => change({ scopes: l.scopes })} />
-                <span>
-                  {l.label}
-                  <span className="block text-xs text-muted-foreground">{l.says}</span>
-                </span>
-              </label>
-            ))}
-            <button type="button" className="mt-1 ml-2 cursor-pointer text-xs text-muted-foreground hover:underline" onClick={() => setSingle(!single)}>
-              {single || !level ? "Each permission by itself" : "Choose each permission by itself…"}
-            </button>
-            {single || !level
-              ? SWITCHES.map((x) => (
-                  <label key={x.scope} className={item()}>
-                    <Checkbox checked={server.scopes.includes(x.scope)} onCheckedChange={(on) => flip(x.scope, on === true)} />
-                    {x.label}
-                  </label>
-                ))
-              : null}
-            <h3 className="mt-2.5 mb-1 text-xs font-semibold text-muted-foreground">This workspace</h3>
-            <label className={item()}>
-              <Checkbox checked={sharing?.private ?? false} onCheckedChange={(on) => keep(on === true)} />
-              Never show the data of this workspace to AI clients
-            </label>
             <p className="mt-0.5 mb-1.5 text-xs text-muted-foreground">
-              Kept with the workspace, and stronger than the choice above: clients get the standards, the studio and queries handed over, and nothing of this model. A change a client makes shows in the window and is undone there like one
-              of your own.
+              Clients read the standards and your profiles, work in the Studio, and hand you queries to run yourself. Before a client reads or changes the data of a workspace, CIMlens asks you, once per workspace: what a client reads is sent
+              to whoever runs the AI model behind it.
             </p>
+            {server.running && model ? (
+              <>
+                <h3 className="mt-2.5 mb-1 text-xs font-semibold text-muted-foreground">This workspace</h3>
+                <SharingChoice className="mb-1.5 pl-2" />
+              </>
+            ) : null}
             {server.error ? <DialogError className="mx-0 mt-1">{server.error}</DialogError> : null}
             {error ? <DialogError className="mx-0 mt-1">{error}</DialogError> : null}
             {server.running ? (
               <>
                 <Copied label="Claude Code: run this once in a terminal" text={command} shown={hidden(command)} />
                 <Copied label="Other clients: the server as their configuration takes it" text={config} shown={hidden(config)} />
-                <p className="mt-2 mb-1.5 text-xs text-muted-foreground">The token lets a client in. Whoever has it and can reach this computer's own ports can do what is allowed above, so keep it to the clients you set up.</p>
+                <p className="mt-2 mb-1.5 text-xs text-muted-foreground">The token lets a client in. Keep it to the clients you set up.</p>
               </>
             ) : null}
           </>

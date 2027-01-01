@@ -11,4 +11,4 @@ export { saveWorkspace, open, openStudio, askSource, openSource, shownObject, ru
 export { studioRun, studioTry, studioStep, studioSelect, openForm, defineFromData, defineOne, submitForm, studioHooks, exportProject, importProject, removeProject, enableProject, dropProfile, openProject, showProblemsOf, reloadSchema, standardsChanged, runRules, stopRules } from "./studio";
 export { browse, refresh, type, pickClass, toggleSheet, toggleProfile, clearScope, refineFilter, goTo, listClass, popup, copy, schemaMenu } from "./list";
 export { edited, editText, startEdit, stopEdit, draft, commit, startAdd, commitAdd, restructured, restructure, propMenu } from "./edit";
-export { dataName, docName, stem, browseWorkspace, dragSplit, showOrphans, askSharing, start } from "./window";
+export { dataName, docName, stem, browseWorkspace, dragSplit, showOrphans, askSharing, share, start } from "./window";
