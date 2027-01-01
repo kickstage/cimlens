@@ -20,15 +20,40 @@ Schemas, your own schemas and rule sets: see [Checking a model](checking.md#whic
 
 ## AI clients (MCP)
 
-CIMlens can let an AI client on the same computer, such as Claude, read the model of the window in front: its objects, its problems and its schema. It does so as an MCP server.
+CIMlens can let an AI client on the same computer, such as Claude, work with the window in front. It does so as an MCP server.
 
 - The server is **off** until you switch it on.
 - It listens on this computer only.
 - A client needs the **token** shown in the settings. The settings give the line to set up Claude Code and the configuration for other clients.
-- By default clients can only read. A second switch lets them **change the model and the Studio, and write exports**. What a client changes is an edit like your own: it shows up under Review Changes and can be undone.
+
+### What clients may do
+
+What a client reads goes to whoever runs the model behind it. So you choose how much of your data it gets, and the default is none:
+
+| Level | Clients can | They see of your model |
+| --- | --- | --- |
+| **Standards only** (default) | read the standards and your profiles, work in the Studio, and hand you queries to run | nothing |
+| **Read the model** | also read objects and values, run queries, list problems and changes | everything |
+| **Work on the model** | also change the model, run rule sets and plugins, and write exports | everything |
+
+With "Standards only" you can still have a model write a query for you: the client puts the SPARQL query into the Query page, you run it, and the result stays on your screen. The client is told only whether the query is well-formed.
+
+"Choose each permission by itself…" opens the single switches behind the levels. One of them is in between: **the model in outline** shows a client which classes the model has and how many objects, but no names, values, identifiers or file names. That helps it write queries that fit the model without seeing the data.
+
+Tools a client has no permission for are not offered to it at all.
+
+### Keeping one workspace to yourself
+
+"Never show the data of this workspace to AI clients" is kept with the [workspace](workspaces.md) and is stronger than the level: for that workspace, clients get the standards, the Studio and handed-over queries, whatever is allowed otherwise. Use it for a delivery that must not leave the computer even when you let clients read other models.
+
+While the server runs, the status bar says how much of the window in front clients get to see.
+
+What a client changes is an edit like your own: it shows up under Review Changes and can be undone.
 
 ::: warning
-The token lets a client in. Whoever has it and can reach this computer's own ports can read what you have open. Keep it to the clients you set up, and renew it if in doubt: clients with the old token are then no longer let in.
+The token lets a client in. Whoever has it and can reach this computer's own ports can do what you allowed. Keep it to the clients you set up, and renew it if in doubt: clients with the old token are then no longer let in.
+
+The permissions limit what CIMlens gives out. They cannot stop you from pasting data into a chat yourself.
 :::
 
 ## Updates

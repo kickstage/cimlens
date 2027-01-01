@@ -7,10 +7,10 @@ import { message, open as openDialog, save as saveDialog } from "@tauri-apps/plu
 import { MAC } from "../keys";
 import type { DataSource } from "../Source";
 import { loadExtensions, type Listed } from "../Plugins";
-import { queryHistory } from "../Query";
+import { handed, queryHistory } from "../Query";
 import type { Found } from "../About";
 import { FILTER, type KeptProject, type Ws } from "../workspace";
-import type { Sheet, RuleProgress } from "./types";
+import type { Sheet, RuleProgress, Sharing } from "./types";
 import { set, s, project, overlay, showChanges, detail, searchBox, holds, inSchema, inProblems, filtering, hasSchema, boxText, type State, refreshStudio, TABS, marks, useApp, refreshUpdate } from "./store";
 import { closeTab, define, newTab, showTable, switchMode, stepTab, visit, pageTitle } from "./pages";
 import { askPages, showPage, pointOut, showXml, filterTo, assembleWith, exportModel, step, compareWith, DEFINE_CLASS, SHOW_CLASS, placesOf } from "./menus";
@@ -18,6 +18,9 @@ import { syncUi, open, settle, askPlugin, saveWorkspace, refreshWs } from "./fil
 import { studioStep, exportProject, defineFromData } from "./studio";
 import { browse, copy, listClass, refineFilter, clearFilters, goTo, refresh } from "./list";
 import { editStep, newLike, deleteObject, duplicate_, changedOutside } from "./edit";
+
+/** How much of this window AI clients get to see, as it is now. */
+export const askSharing = async () => set({ sharing: await invoke<Sharing>("mcp_sharing").catch(() => null) });
 
 /** What the plugins bring as they are now: data sources, entries, file formats and their own user interfaces. */
 const brought = async () => {
@@ -361,6 +364,8 @@ function follow(next: State, prev: State | null) {
   // each says again what applies to it when it comes to the front.
   const again = changed(next, prev, "focused");
   if (again) menuSent = "";
+  // The settings of the server are the application's: another window may have changed them meanwhile.
+  if (again || changed(next, prev, "ws")) void askSharing();
   if (!menuQueued) {
     menuQueued = true;
     queueMicrotask(() => {
@@ -395,6 +400,15 @@ export function start() {
   keep(win.listen("plugins-changed", brought));
   // A client of the MCP server changed something of this window.
   keep(win.listen<{ what: string; object: string | null }>("mcp-changed", (e) => changedOutside(e.payload)));
+  // A client handed over a query: it is put where the user can look at it and run it.
+  keep(
+    win.listen<{ sparql: string; about: string | null }>("mcp-query", (e) => {
+      handed(e.payload.sparql, e.payload.about);
+      if (s().mode !== "data") switchMode("data");
+      visit({ query: true });
+    }),
+  );
+  void askSharing();
   keep(
     getCurrentWebview().onDragDropEvent((e) => {
       if (e.payload.type === "drop") open(e.payload.paths);

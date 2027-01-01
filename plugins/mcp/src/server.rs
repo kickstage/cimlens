@@ -4,7 +4,7 @@
 //! pushed to a client, so there is no stream to open and no session to keep. The endpoint listens
 //! on this computer only and wants the token with every message.
 
-use crate::Tools;
+use crate::{Scope, Scopes, Tools};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,13 +17,37 @@ const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-0
 /// A message larger than this is not read.
 const LARGEST: u64 = 8 << 20;
 
-/// What a client is told with the first answer: how to go about a model.
-const INSTRUCTIONS: &str = "CIMlens is a desktop application for power system models in the Common Information Model (CIM, CGMES): \
+/// What a client is told with the first answer: how to go about a model, as far as it is let.
+fn instructions(granted: Scopes) -> String {
+    let mut said = String::from(
+        "CIMlens is a desktop application for power system models in the Common Information Model (CIM, CGMES): \
 the data of a model, the problems found in it, and the schema (standards and the user's own profiles) it is read against. \
-Every tool works on the model of the window in front. Start with model_summary. Objects go by their mRID; classes and attributes by \
-their names as the standard writes them (ACLineSegment, IdentifiedObject.name) or by their IRIs. \
-Use query (SPARQL) for questions across many objects, get_object for one, list_problems for what is wrong, describe_schema for what the standard says. \
-Changes are made in the open window, where the user sees them and can undo them; nothing is written to a file unless an export tool is called.";
+Every tool works on the window in front. Start with model_summary. Classes and attributes go by their names as the standard writes them \
+(ACLineSegment, IdentifiedObject.name) or by their IRIs; describe_schema and search_schema say what the standard has. ",
+    );
+    if granted.has(Scope::Read) {
+        said.push_str("Objects go by their mRID. Use query (SPARQL) for questions across many objects, get_object for one, list_problems for what is wrong. ");
+    } else {
+        said.push_str(
+            "The user keeps the data of the model to themselves: you cannot read objects, values, query results or problems, and there is no tool that would. \
+Do not ask the user to paste data. ",
+        );
+        if granted.has(Scope::Outline) {
+            said.push_str("model_summary gives the model in outline: its classes with how many objects each has, and its profiles. ");
+        }
+    }
+    if granted.has(Scope::HandOver) {
+        said.push_str(if granted.has(Scope::Read) {
+            "show_query puts a query into the window for the user to look at and run themselves. "
+        } else {
+            "To answer a question about the data, write a SPARQL query and hand it over with show_query: it appears in the window, the user runs it and sees the answer; you are only told whether it is well-formed. "
+        });
+    }
+    if granted.has(Scope::Change) {
+        said.push_str("Changes are made in the open window, where the user sees them and can undo them; nothing is written to a file unless an export tool is called.");
+    }
+    said
+}
 
 /// A running endpoint. It stops when this is dropped.
 pub struct Running {
@@ -44,8 +68,8 @@ impl Drop for Running {
 pub struct Serving {
     pub tools: Arc<dyn Tools>,
     pub token: String,
-    /// Whether clients may change something.
-    pub changes: bool,
+    /// What clients may do.
+    pub scopes: Scopes,
     pub name: String,
     pub version: String,
 }
@@ -152,7 +176,7 @@ pub fn answer(serving: &Serving, message: &Value) -> Option<Value> {
                 "protocolVersion": version,
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "cimlens", "title": serving.name, "version": serving.version },
-                "instructions": INSTRUCTIONS,
+                "instructions": instructions(serving.scopes),
             }))
         }
         "ping" => Ok(json!({})),
@@ -167,13 +191,13 @@ pub fn answer(serving: &Serving, message: &Value) -> Option<Value> {
     })
 }
 
-/// The tools as a client is told of them: those that change something only where that is allowed.
+/// The tools as a client is told of them: those it has the scopes for. The others it never hears of.
 fn listed(serving: &Serving) -> Vec<Value> {
     serving
         .tools
         .list()
         .into_iter()
-        .filter(|t| serving.changes || !t.writes)
+        .filter(|t| serving.scopes.lacks(t.needs).is_none())
         .map(|t| {
             json!({
                 "name": t.name,
@@ -192,13 +216,13 @@ fn call(serving: &Serving, params: &Value) -> Result<Value, (i64, String)> {
         return Err((-32602, format!("There is no tool {name}")));
     };
     let said = |text: String, failed: bool| json!({ "content": [{ "type": "text", "text": text }], "isError": failed });
-    if tool.writes && !serving.changes {
-        return Ok(said("Changes through MCP are switched off in CIMlens (Settings → MCP).".into(), true));
+    if let Some(scope) = serving.scopes.lacks(tool.needs) {
+        return Ok(said(format!("{name} takes {}, which the user has switched off for AI clients in CIMlens (Settings → MCP).", scope.label()), true));
     }
     let empty = json!({});
     let args = params.get("arguments").filter(|a| a.is_object()).unwrap_or(&empty);
     // A tool that fails unexpectedly says so; the endpoint goes on.
-    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serving.tools.call(name, args)));
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serving.tools.call(name, args, serving.scopes)));
     Ok(match done {
         Ok(Ok(value)) => said(value.to_string(), false),
         Ok(Err(e)) => said(e, true),

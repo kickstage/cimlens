@@ -1,6 +1,8 @@
-//! An MCP server for CIMlens: AI clients on this computer read the model of the window in front, its
-//! problems and its schema, and, where the user allows it, change the model and the profiles of
-//! the studio.
+//! An MCP server for CIMlens: AI clients on this computer work with the window in front, as far as
+//! the user lets them. What a client may do is a set of scopes (`Scope`): the schema alone, the
+//! studio, queries handed to the user, the model in outline, its data, changes to it. A tool names
+//! the scopes it needs and is neither listed nor run without them, so that a user can have a model
+//! write a query or a profile without ever showing it the data.
 //!
 //! The plugin brings the endpoint (`server`) and the tools that need nothing but the model (`tools`).
 //! What works on a window as a whole (objects made and deleted, the studio, rule runs, what plugins
@@ -15,6 +17,90 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+/// What a client may be let do. The first three show a client nothing of the loaded model; the
+/// others do, each more than the one before.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    /// Read the schema: the standards and the user's own projects. Always granted while the server runs.
+    Standards,
+    /// Change the projects of the studio.
+    Studio,
+    /// Put a query into the window for the user to run. The answer stays with the user.
+    HandOver,
+    /// The model in outline: which classes it has and how many objects, its profiles, how many problems.
+    /// No names, values or identifiers.
+    Outline,
+    /// The data: objects, values, query results, problems, changes.
+    Read,
+    /// Change the data.
+    Change,
+    /// Run rule sets and what plugins brought, and write exports.
+    Run,
+}
+
+impl Scope {
+    pub const ALL: [Scope; 7] = [Scope::Standards, Scope::Studio, Scope::HandOver, Scope::Outline, Scope::Read, Scope::Change, Scope::Run];
+
+    /// What the user sees it called under Settings.
+    pub fn label(self) -> &'static str {
+        match self {
+            Scope::Standards => "reading the standards",
+            Scope::Studio => "changing the studio",
+            Scope::HandOver => "handing over queries",
+            Scope::Outline => "the model in outline",
+            Scope::Read => "reading the model's data",
+            Scope::Change => "changing the model",
+            Scope::Run => "running rules and exports",
+        }
+    }
+}
+
+/// A set of scopes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Scopes(u8);
+
+impl Scopes {
+    pub fn of(scopes: &[Scope]) -> Scopes {
+        Scopes(scopes.iter().fold(0, |bits, s| bits | 1 << *s as u8))
+    }
+
+    pub fn all() -> Scopes {
+        Scopes::of(&Scope::ALL)
+    }
+
+    pub fn has(self, scope: Scope) -> bool {
+        self.0 & (1 << scope as u8) != 0
+    }
+
+    /// The first scope of `needed` that is not in the set.
+    pub fn lacks(self, needed: Scopes) -> Option<Scope> {
+        Scope::ALL.into_iter().find(|s| needed.has(*s) && !self.has(*s))
+    }
+
+    /// The set as it holds together: the standards are always in it, what works on the data reads it,
+    /// and what reads it sees its outline.
+    pub fn closed(self) -> Scopes {
+        let mut all = Scopes(self.0 | Scopes::of(&[Scope::Standards]).0);
+        if all.has(Scope::Change) || all.has(Scope::Run) {
+            all.0 |= Scopes::of(&[Scope::Read]).0;
+        }
+        if all.has(Scope::Read) {
+            all.0 |= Scopes::of(&[Scope::Outline]).0;
+        }
+        all
+    }
+
+    /// The set without anything that shows the loaded model: for a workspace that keeps its data to itself.
+    pub fn without_data(self) -> Scopes {
+        Scopes(self.0 & Scopes::of(&[Scope::Standards, Scope::Studio, Scope::HandOver]).0)
+    }
+
+    pub fn list(self) -> Vec<Scope> {
+        Scope::ALL.into_iter().filter(|s| self.has(*s)).collect()
+    }
+}
+
 /// Something a client can ask for.
 pub struct Tool {
     pub name: &'static str,
@@ -23,17 +109,25 @@ pub struct Tool {
     pub about: &'static str,
     /// What it takes, as JSON Schema.
     pub input: Value,
-    /// It changes the model, the studio or files: only offered where the user allows changes.
+    /// It changes the model, the studio or files. Clients are told so; what lets it run is `needs`.
     pub writes: bool,
+    /// The scopes it takes, all of them: it is neither listed nor run without.
+    pub needs: Scopes,
 }
 
 impl Tool {
     pub fn reads(name: &'static str, title: &'static str, about: &'static str, input: Value) -> Tool {
-        Tool { name, title, about, input, writes: false }
+        Tool { name, title, about, input, writes: false, needs: Scopes::of(&[Scope::Read]) }
     }
 
     pub fn writes(name: &'static str, title: &'static str, about: &'static str, input: Value) -> Tool {
-        Tool { name, title, about, input, writes: true }
+        Tool { name, title, about, input, writes: true, needs: Scopes::of(&[Scope::Change]) }
+    }
+
+    /// The same tool under other scopes than its kind has by itself (`reads`: the data, `writes`: changing it).
+    pub fn under(mut self, scopes: &[Scope]) -> Tool {
+        self.needs = Scopes::of(scopes);
+        self
     }
 }
 
@@ -55,7 +149,9 @@ pub fn input(arguments: &[(&str, &str, &str)], required: &[&str]) -> Value {
 /// The tools the server offers, and the one who runs them.
 pub trait Tools: Send + Sync {
     fn list(&self) -> Vec<Tool>;
-    fn call(&self, name: &str, args: &Value) -> Result<Value, String>;
+    /// Run a tool for a client that was granted `granted`. The server has checked the tool's scopes
+    /// against it; the one who runs it may hold more back, and tells by it how much an answer may say.
+    fn call(&self, name: &str, args: &Value, granted: Scopes) -> Result<Value, String>;
 }
 
 /// The port the endpoint listens on unless the user chose another.
@@ -66,16 +162,36 @@ pub const PORT: u16 = 47615;
 #[serde(default)]
 pub struct Settings {
     pub enabled: bool,
-    /// Clients may change the model and the studio, and write exports.
-    pub changes: bool,
+    /// What clients may do. None in a file from before there were scopes: `changes` says what it meant.
+    pub scopes: Option<Vec<Scope>>,
+    /// From before there were scopes: clients read the data, and with this changed it too. Read, never written.
+    #[serde(skip_serializing)]
+    pub changes: Option<bool>,
     pub port: u16,
     /// What a client shows to be let in.
     pub token: String,
 }
 
+/// What clients may do unless the user says otherwise: nothing that shows them the data.
+pub const USUAL: [Scope; 3] = [Scope::Standards, Scope::Studio, Scope::HandOver];
+
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { enabled: false, changes: false, port: PORT, token: String::new() }
+        Settings { enabled: false, scopes: None, changes: None, port: PORT, token: String::new() }
+    }
+}
+
+impl Settings {
+    /// What clients may do, as a set that holds together.
+    pub fn granted(&self) -> Scopes {
+        match (&self.scopes, self.changes) {
+            (Some(scopes), _) => Scopes::of(scopes),
+            // What the one switch of old allowed stays allowed: the user chose it.
+            (None, Some(true)) => Scopes::all(),
+            (None, Some(false)) => Scopes::of(&[Scope::HandOver, Scope::Read]),
+            (None, None) => Scopes::of(&USUAL),
+        }
+        .closed()
     }
 }
 
@@ -83,7 +199,8 @@ impl Default for Settings {
 #[derive(Serialize, Clone, Debug)]
 pub struct Status {
     pub enabled: bool,
-    pub changes: bool,
+    /// What clients may do.
+    pub scopes: Vec<Scope>,
     pub port: u16,
     pub running: bool,
     /// Where clients connect.
@@ -137,6 +254,9 @@ impl Mcp {
     pub fn attach(&self, file: PathBuf) -> Status {
         let mut state = self.state();
         state.settings = std::fs::read(&file).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
+        // From here on the scopes are what is kept.
+        state.settings.scopes = Some(state.settings.granted().list());
+        state.settings.changes = None;
         state.file = Some(file);
         self.apply(&mut state);
         Self::status_of(&state)
@@ -163,7 +283,8 @@ impl Mcp {
         if !state.settings.enabled {
             return;
         }
-        let serving = server::Serving { tools: self.0.tools.clone(), token: state.settings.token.clone(), changes: state.settings.changes, name: self.0.name.clone(), version: self.0.version.clone() };
+        let serving =
+            server::Serving { tools: self.0.tools.clone(), token: state.settings.token.clone(), scopes: state.settings.granted(), name: self.0.name.clone(), version: self.0.version.clone() };
         match server::start(state.settings.port, serving) {
             Ok(running) => state.running = Some(running),
             Err(e) => state.error = e,
@@ -174,7 +295,7 @@ impl Mcp {
         let s = &state.settings;
         Status {
             enabled: s.enabled,
-            changes: s.changes,
+            scopes: s.granted().list(),
             port: s.port,
             running: state.running.is_some(),
             address: format!("http://127.0.0.1:{}/mcp", s.port),
@@ -183,19 +304,29 @@ impl Mcp {
         }
     }
 
+    /// What clients may do as things stand; nothing while the server does not run.
+    pub fn granted(&self) -> Option<Scopes> {
+        let state = self.state();
+        state.running.is_some().then(|| state.settings.granted())
+    }
+
     pub fn status(&self) -> Status {
         Self::status_of(&self.state())
     }
 
     /// Change what is given and leave the rest; the server follows at once.
-    pub fn set(&self, enabled: Option<bool>, changes: Option<bool>, port: Option<u16>) -> Result<Status, String> {
+    pub fn set(&self, enabled: Option<bool>, scopes: Option<Vec<Scope>>, port: Option<u16>) -> Result<Status, String> {
         if port == Some(0) {
             return Err("The port is a number from 1 to 65535.".into());
         }
         let mut state = self.state();
         let before = state.settings.clone();
         let s = &mut state.settings;
-        (s.enabled, s.changes, s.port) = (enabled.unwrap_or(s.enabled), changes.unwrap_or(s.changes), port.unwrap_or(s.port));
+        (s.enabled, s.port) = (enabled.unwrap_or(s.enabled), port.unwrap_or(s.port));
+        if let Some(scopes) = scopes {
+            s.scopes = Some(Scopes::of(&scopes).closed().list());
+            s.changes = None;
+        }
         if state.settings != before {
             self.apply(&mut state);
         }

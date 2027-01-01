@@ -697,6 +697,8 @@ pub fn run(context: tauri::Context, plugins: Vec<Box<dyn Plugin>>) {
             mcp::mcp_status,
             mcp::mcp_set,
             mcp::mcp_renew,
+            mcp::mcp_sharing,
+            mcp::mcp_private,
             timing::startup_marks
         ])
         .build(context)

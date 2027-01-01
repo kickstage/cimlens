@@ -52,6 +52,9 @@ pub struct WorkspaceFile {
     /// said so has none of this, and runs with every plugin that is installed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugins: Option<Vec<PluginUse>>,
+    /// The data of this workspace is kept from AI clients, whatever the settings of the application allow.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
     pub ui: Ui,
 }
 

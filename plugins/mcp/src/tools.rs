@@ -1,7 +1,7 @@
 //! The tools that need nothing but the model: its data, its problems, the schema it is read against.
 //! Objects go in and out by their identifiers, never by the numbers the store gives them.
 
-use crate::{input, Tool};
+use crate::{input, Scope, Scopes, Tool};
 use cimlens::plugin::Model;
 use cimlens::view::{local, Session};
 use cimlens_query::Cell;
@@ -73,7 +73,7 @@ pub fn brief(s: &Session, res: u32) -> Value {
 
 pub fn list() -> Vec<Tool> {
     vec![
-        Tool::reads("model_summary", "Model summary", "The model of the window in front in numbers: its files and their profiles, the classes with how many objects each has, the schema it is read against, how many problems validation finds, and whether it has changes that are not saved. Start here.", input(&[], &[])),
+        Tool::reads("model_summary", "Model summary", "The window in front: the schema its model is read against and, as far as the user shares it, the model in numbers: its profiles, the classes with how many objects each has, how many problems validation finds, whether it has changes that are not saved, and its files. Says what the user keeps to themselves. Start here.", input(&[], &[])).under(&[Scope::Standards]),
         Tool::reads(
             "search_objects",
             "Search objects",
@@ -126,21 +126,24 @@ pub fn list() -> Vec<Tool> {
             "Describe a class or attribute",
             "What the schema says about a class, an attribute, an association or an enumeration: documentation, the line of inheritance, own and inherited attributes with types, units and multiplicities, the values of an enumeration, and how many objects of the model use it. The schema is the standard the model is read against together with the profiles of the studio that are switched on.",
             input(&[("name", "string", "The name as the standard writes it (ACLineSegment, ACLineSegment.r) or the IRI")], &["name"]),
-        ),
+        )
+        .under(&[Scope::Standards]),
         Tool::reads(
             "search_schema",
             "Search the schema",
             "Classes, attributes and associations of the schema whose name has some text in it, with the first words of what the standard says about each.",
             input(&[("query", "string", "Text the name has in it"), ("limit", "integer", "How many at most; 40 unless said, 200 at most")], &["query"]),
-        ),
+        )
+        .under(&[Scope::Standards]),
         Tool::reads("list_changes", "List changes", "What was changed in the model since it was loaded and is not saved: values set, with what the file says, and objects added, deleted or given other references.", input(&[], &[])),
     ]
 }
 
 /// Run one of the tools above on the model; `None` for a name that is not one of them.
-pub fn call(s: &mut Session, name: &str, args: &Value) -> Option<Result<Value, String>> {
+/// Run one of these tools on a model, for a client that was granted `granted`.
+pub fn call(s: &mut Session, name: &str, args: &Value, granted: Scopes) -> Option<Result<Value, String>> {
     Some(match name {
-        "model_summary" => summary(s),
+        "model_summary" => summary(s, granted),
         "search_objects" => search(s, args),
         "list_objects" => objects(s, args),
         "get_object" => object(s, args),
@@ -153,26 +156,50 @@ pub fn call(s: &mut Session, name: &str, args: &Value) -> Option<Result<Value, S
     })
 }
 
-fn summary(s: &mut Session) -> Result<Value, String> {
-    let mut out = told(s.summary())?;
+/// What the user lets clients do beyond reading the standards, and what they keep to themselves.
+fn sharing(granted: Scopes) -> Value {
+    let kept: Vec<&str> = [Scope::Outline, Scope::Read, Scope::Change, Scope::Run].into_iter().filter(|s| !granted.has(*s)).map(Scope::label).collect();
+    json!({ "allowed": granted.list().into_iter().map(Scope::label).collect::<Vec<_>>(), "kept_from_you": kept })
+}
+
+fn summary(s: &mut Session, granted: Scopes) -> Result<Value, String> {
+    let full = told(s.summary())?;
+    let schema = json!({ "schema": full["schema"], "schema_packages": full["schema_packages"] });
+    let with = |mut out: Value, more: Value| {
+        if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
+            out.extend(more);
+        }
+        out
+    };
     if !s.has_model() {
-        return Ok(
-            json!({ "model": false, "schema": out["schema"], "note": "The window in front has no model open. The schema can still be read (describe_schema, search_schema) and the studio worked in." }),
-        );
+        return Ok(with(
+            schema,
+            json!({ "model": false, "sharing": sharing(granted), "note": "The window in front has no model open. The schema can still be read (describe_schema, search_schema) and the studio worked in." }),
+        ));
+    }
+    if !granted.has(Scope::Outline) {
+        return Ok(with(
+            schema,
+            json!({ "model": true, "sharing": sharing(granted), "note": "A model is open, and the user keeps it to themselves: nothing of it is shown here. The schema can be read (describe_schema, search_schema)." }),
+        ));
     }
     let validation = s.validate();
     let mut classes = Model::classes(s);
     classes.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    let more = json!({
-        "model": true,
-        "files": Model::files(s),
-        "classes": classes.iter().map(|(iri, n)| json!({ "class": local(iri), "objects": n })).collect::<Vec<_>>(),
-        "problems": { "errors": validation.errors, "warnings": validation.warnings, "infos": validation.infos, "from_rule_sets": validation.from_rules },
-        "changes": s.store.edit_state(),
-        "prefixes": cimlens_query::prefixes(&s.store).into_iter().map(|(prefix, space)| format!("{prefix}: <{space}>")).collect::<Vec<_>>(),
-    });
-    if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
-        out.extend(more);
+    let mut out = with(
+        full,
+        json!({
+            "model": true,
+            "sharing": sharing(granted),
+            "classes": classes.iter().map(|(iri, n)| json!({ "class": local(iri), "objects": n })).collect::<Vec<_>>(),
+            "problems": { "errors": validation.errors, "warnings": validation.warnings, "infos": validation.infos, "from_rule_sets": validation.from_rules },
+            "changes": s.store.edit_state(),
+            "prefixes": cimlens_query::prefixes(&s.store).into_iter().map(|(prefix, space)| format!("{prefix}: <{space}>")).collect::<Vec<_>>(),
+        }),
+    );
+    // File names say whose model it is and of when: they are data.
+    if granted.has(Scope::Read) {
+        out["files"] = json!(Model::files(s));
     }
     Ok(out)
 }

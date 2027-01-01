@@ -44,6 +44,8 @@ pub struct Workspace {
     /// The installed plugins that are switched on in this workspace, by id. None until it is asked
     /// for the first time: a new workspace starts with all that are installed then.
     pub plugins: Option<BTreeSet<String>>,
+    /// The data of this workspace is kept from AI clients, whatever the settings of the MCP server allow.
+    pub private: bool,
     pub ui: Ui,
     /// Counts what changes besides the model's edits: projects, the schema chosen, the source.
     rev: u64,
@@ -69,6 +71,7 @@ impl Default for Workspace {
             source: None,
             orphans: Vec::new(),
             plugins: None,
+            private: false,
             ui: Ui::default(),
             rev: 0,
             saved: (0, 0),
@@ -343,6 +346,7 @@ fn snapshot(app: &App, handle: &AppHandle, beside: Option<&Path>) -> WorkspaceFi
     let plugins = ws.plugins.as_ref().map(|on| on.iter().map(|id| PluginUse { id: id.clone(), version: installed.iter().find(|i| &i.0 == id).map(|i| i.1.clone()).unwrap_or_default() }).collect());
     WorkspaceFile {
         plugins,
+        private: ws.private,
         sources: source.into_iter().collect(),
         schema: SchemaRef { picked: ws.picked.clone(), base: ws.base.clone() },
         projects: ws.projects.list().to_vec(),
@@ -601,6 +605,7 @@ pub fn workspace_open(app: Doc, handle: AppHandle, plugins: tauri::State<Shared>
         *ws = Workspace {
             path: origin.clone(),
             plugins: read.plugins.map(|list| list.into_iter().map(|p| p.id).collect()),
+            private: read.private,
             projects: Projects::new(read.projects),
             active: read.active_project,
             picked: read.schema.picked,

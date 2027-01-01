@@ -132,6 +132,14 @@ export function refine(parts: Partial<Build>) {
   setMode("builder");
 }
 
+/** Take a query an AI client handed over, for the user to look at and run. Nothing is run here. */
+export function handed(sparql: string, about: string | null) {
+  put({ text: sparql, answer: null, widths: [], current: "", note: { text: about ? `From an AI client: ${about}` : "From an AI client. Look at the query, then run it.", bad: false } });
+  localStorage.setItem("cimlens.sparql", sparql);
+  setMode("code");
+  if (editor?.dom.isConnected) editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: sparql } });
+}
+
 /** Undo or redo in the query, when that is where the cursor is. The application menu asks before it turns to the model. */
 export function queryHistory(back: boolean): boolean {
   if (!editor?.hasFocus) return false;

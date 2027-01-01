@@ -84,3 +84,9 @@ export type SchemaChoice = { id: string; title: string; kind: string; state: str
 export type Sheet = { name: string; title: string; doc: string; uri: string; version: string };
 /** A mouse event as a handler gets it, from React or from the window. */
 export type Click = ReactMouseEvent | MouseEvent;
+
+/** What an AI client of the MCP server may be let do. The first three show it nothing of the loaded model. */
+export type Scope = "standards" | "studio" | "hand_over" | "outline" | "read" | "change" | "run";
+
+/** How much of this window AI clients get to see: whether the server runs, whether the workspace keeps its data back, and what is left. */
+export type Sharing = { running: boolean; private: boolean; scopes: Scope[] };

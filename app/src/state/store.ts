@@ -11,7 +11,7 @@ import type { Choices, Effect, Form, StudioState } from "../Studio";
 import type { Section } from "../Settings";
 import type { Found } from "../About";
 import { type Ws } from "../workspace";
-import { type Opened, type Summary, type Validation, type Page, type ClassCount, type RuleProgress, type Sheet, type Stop, type PageTab, type Missing, type Prop, UNEDITED } from "./types";
+import { type Opened, type Summary, type Validation, type Page, type ClassCount, type RuleProgress, type Sheet, type Stop, type PageTab, type Missing, type Prop, type Sharing, UNEDITED } from "./types";
 
 export const TABS = [
   { id: "hierarchy", label: "Hierarchy" },
@@ -122,6 +122,8 @@ export type State = {
   refAt: Prop | null;
   /** Counts up when the window comes to the front: the menu is told again what applies to it. */
   focused: number;
+  /** How much of this window AI clients get to see; none until asked. */
+  sharing: Sharing | null;
 };
 
 export const useApp = create<State>(() => ({
@@ -192,6 +194,7 @@ export const useApp = create<State>(() => ({
   refNew: null,
   refAt: null,
   focused: 0,
+  sharing: null,
 }));
 
 export const s = useApp.getState;

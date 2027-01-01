@@ -4,6 +4,10 @@
 //! a window as a whole, and goes the way the window's own commands go: values and objects changed,
 //! the studio, rule runs, and what plugins brought. A change is made in the window, which is told
 //! so (`mcp-changed`) and shows it; the user undoes it there like one of their own.
+//!
+//! What a client may do is the server's to check (`cimlens_mcp::Scope`). One thing is checked here,
+//! because only a window knows it: a workspace can keep its data from clients whatever the settings
+//! allow, and then nothing that shows the model is run for it.
 
 use crate::docs::{self, Doc, Docs};
 use crate::plugins::Shared;
@@ -12,7 +16,7 @@ use cimlens::plugin::{self, context, detached, Report};
 use cimlens::project::Op;
 use cimlens::source::Values;
 use cimlens_mcp::tools::{brief, flag, id_of, lean, need, res_of, strings, text, told};
-use cimlens_mcp::{input, Mcp, Status, Tool, Tools};
+use cimlens_mcp::{input, Mcp, Scope, Scopes, Status, Tool, Tools};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -72,39 +76,46 @@ fn list() -> Vec<Tool> {
             "Export the changes",
             "Write what was changed in the model into a folder: as difference models (IEC 61970-552), or as the changed files in full. A loaded file is never written over.",
             input(&[folder, ("full_files", "boolean", "Write the changed files in full instead of difference models")], &["folder"]),
-        ),
+        ).under(&[Scope::Run]),
         Tool::reads(
             "studio_state",
             "Studio: projects and definitions",
             "The studio is where the user writes profiles of their own beside the standard: classes, attributes, enumerations, profiles and stricter multiplicities, kept in projects of the workspace. This gives the projects, everything the one being worked on defines, the standards a project can be written against, and what the project comes to on the loaded model: findings about its definitions, and what the model uses that no schema defines.",
             input(&[], &[]),
-        ),
+        ).under(&[Scope::Standards]),
         Tool::writes(
             "studio_create_project",
             "Studio: start a project",
             "Start a project for definitions of the user's own and make it the one worked on.",
             input(&[("title", "string", "What it is called"), ("namespace", "string", "Where its definitions go, ending in #: http://example.com/cim-extension#"), ("prefix", "string", "The prefix files write that namespace with: ext"), ("base", "string", "The standard it is written against, by an id studio_state lists; the one in use unless said")], &["title", "namespace", "prefix"]),
-        ),
-        Tool::writes("studio_select_project", "Studio: choose the project to work on", "Make another project the one studio_change works on.", input(&[("id", "string", "The project's id")], &["id"])),
-        Tool::writes("studio_enable_project", "Studio: switch a project on or off", "Whether a project is part of the schema the model is read against.", input(&[("id", "string", "The project's id"), ("enabled", "boolean", "On or off")], &["id", "enabled"])),
-        Tool::writes("studio_change", "Studio: change the project", CHANGE, json!({ "type": "object", "properties": { "change": { "type": "object", "description": "The change: `op` and what it takes", "properties": { "op": { "type": "string", "enum": ["put_class", "put_attr", "drop", "override", "rename", "put_profile", "drop_profile"] } }, "required": ["op"] } }, "required": ["change"] })),
+        ).under(&[Scope::Studio]),
+        Tool::writes("studio_select_project", "Studio: choose the project to work on", "Make another project the one studio_change works on.", input(&[("id", "string", "The project's id")], &["id"])).under(&[Scope::Studio]),
+        Tool::writes("studio_enable_project", "Studio: switch a project on or off", "Whether a project is part of the schema the model is read against.", input(&[("id", "string", "The project's id"), ("enabled", "boolean", "On or off")], &["id", "enabled"])).under(&[Scope::Studio]),
+        Tool::writes("studio_change", "Studio: change the project", CHANGE, json!({ "type": "object", "properties": { "change": { "type": "object", "description": "The change: `op` and what it takes", "properties": { "op": { "type": "string", "enum": ["put_class", "put_attr", "drop", "override", "rename", "put_profile", "drop_profile"] } }, "required": ["op"] } }, "required": ["change"] })).under(&[Scope::Studio]),
         Tool::writes(
             "studio_define_missing",
             "Studio: define what the model uses",
             "Add definitions to the project for classes and attributes the loaded model uses and the schema lacks, taken from how the model uses them.",
             input(&[("iris", "strings", "Only these classes and attributes, by IRI; all that are missing unless said")], &[]),
-        ),
-        Tool::writes("studio_undo", "Studio: undo", "Take back the last change to the project being worked on.", input(&[], &[])),
-        Tool::writes("studio_redo", "Studio: redo", "Make the change to the project again that was taken back last.", input(&[], &[])),
-        Tool::writes("studio_export", "Studio: export the project", "Write the project being worked on into a folder: RDFS per profile, its constraints as SHACL, and the project file.", input(&[folder], &["folder"])),
-        Tool::reads("list_rule_sets", "List rule sets", "The rule sets that are installed (SHACL, such as ENTSO-E's QoCDC rules), each with its files and whether it is written for the model's CIM version. More are downloaded in CIMlens under Settings → Standards.", input(&[], &[])),
+        ).under(&[Scope::Studio, Scope::Outline]),
+        Tool::writes("studio_undo", "Studio: undo", "Take back the last change to the project being worked on.", input(&[], &[])).under(&[Scope::Studio]),
+        Tool::writes("studio_redo", "Studio: redo", "Make the change to the project again that was taken back last.", input(&[], &[])).under(&[Scope::Studio]),
+        Tool::writes("studio_export", "Studio: export the project", "Write the project being worked on into a folder: RDFS per profile, its constraints as SHACL, and the project file.", input(&[folder], &["folder"])).under(&[Scope::Studio]),
+        Tool::reads(
+            "show_query",
+            "Show a query to the user",
+            "Put a SPARQL query into the Query page of the window in front, for the user to look at and run. Use it to answer a question about the data where you cannot read the data yourself, or to give the user a query to keep. The model's prefixes (cim:, md:, rdf:, xsd:) need no PREFIX lines; objects are <urn:uuid:mRID>; every file is a named graph. You are told whether the query is well-formed, and nothing of what it finds.",
+            input(&[("sparql", "string", "The query"), ("about", "string", "A line for the user on what the query answers")], &["sparql"]),
+        )
+        .under(&[Scope::HandOver]),
+        Tool::reads("list_rule_sets", "List rule sets", "The rule sets that are installed (SHACL, such as ENTSO-E's QoCDC rules), each with its files and whether it is written for the model's CIM version. More are downloaded in CIMlens under Settings → Standards.", input(&[], &[])).under(&[Scope::Standards]),
         Tool::reads(
             "run_rules",
             "Run rule sets",
             "Run rule files on the model. Their findings join the problems (list_problems) in place of those of the run before. Can take minutes on a large model; only one run at a time.",
             input(&[("files", "strings", "The files to run, each as `set id/file name` as list_rule_sets gives them; every file of the sets that apply unless said")], &[]),
-        ),
-        Tool::reads("list_plugin_actions", "List what plugins brought", "The exports, checks and commands the installed plugins add to CIMlens, each with its key and the values it takes.", input(&[], &[])),
+        ).under(&[Scope::Run]),
+        Tool::reads("list_plugin_actions", "List what plugins brought", "The exports, checks and commands the installed plugins add to CIMlens, each with its key and the values it takes.", input(&[], &[])).under(&[Scope::Run]),
         Tool::writes(
             "run_plugin_action",
             "Run something a plugin brought",
@@ -115,7 +126,7 @@ fn list() -> Vec<Tool> {
                 "object": { "type": "string", "description": "The mRID of the object it is about, where it needs one" },
                 "folder": { "type": "string", "description": "For an export: the folder to write into, as a full path" },
             }, "required": ["key"] }),
-        ),
+        ).under(&[Scope::Run]),
     ]
 }
 
@@ -156,13 +167,18 @@ impl Tools for Windows {
         all
     }
 
-    fn call(&self, name: &str, args: &Value) -> Result<Value, String> {
+    fn call(&self, name: &str, args: &Value, granted: Scopes) -> Result<Value, String> {
         let (handle, label, app) = self.front()?;
+        // A workspace that keeps its data to itself is not shown, whatever the settings allow.
+        let granted = if app.workspace.lock().unwrap().private { granted.without_data() } else { granted };
+        if let Some(scope) = self.list().iter().find(|t| t.name == name).and_then(|t| granted.lacks(t.needs)) {
+            return Err(format!("The workspace in front keeps its data from AI clients: {name} takes {}. The user can change that in CIMlens under Settings → MCP.", scope.label()));
+        }
         {
             let mut guard = app.session.lock().unwrap();
             match guard.as_mut() {
                 Some(session) => {
-                    if let Some(answer) = cimlens_mcp::tools::call(session, name, args) {
+                    if let Some(answer) = cimlens_mcp::tools::call(session, name, args, granted) {
                         // Without a model only the schema is there to read.
                         return if session.has_model() || matches!(name, "model_summary" | "describe_schema" | "search_schema") {
                             answer
@@ -266,7 +282,10 @@ impl Tools for Windows {
             "studio_state" => {
                 let mut out = told(studio::studio_state(doc()))?;
                 out["bases"] = told(studio::studio_bases(doc()))?;
-                out["on_the_model"] = told(studio::studio_effect(doc()))?;
+                // What the project comes to on the model names what the model uses: its outline.
+                if granted.has(Scope::Outline) {
+                    out["on_the_model"] = told(studio::studio_effect(doc()))?;
+                }
                 Ok(out)
             }
             "studio_create_project" | "studio_select_project" | "studio_enable_project" | "studio_change" | "studio_define_missing" | "studio_undo" | "studio_redo" => {
@@ -283,6 +302,16 @@ impl Tools for Windows {
                 };
                 changed(&handle, &label, "studio", None);
                 told(out)
+            }
+            "show_query" => {
+                let sparql = need(args, "sparql")?;
+                // Only how the query is written is judged, and only that goes back: nothing is run.
+                let fault = model(&|s| Ok(cimlens_query::check(&s.store, sparql).map_or(Value::Null, |f| json!({ "message": f.message, "line": f.line, "column": f.column }))))?;
+                if !fault.is_null() {
+                    return Ok(json!({ "shown": false, "not_well_formed": fault }));
+                }
+                let _ = handle.emit_to(&label, "mcp-query", json!({ "sparql": sparql, "about": text(args, "about") }));
+                Ok(json!({ "shown": true, "note": "The query is in the window's Query page. The user decides whether to run it, and what it finds stays with them." }))
             }
             "studio_export" => Ok(json!({ "written": studio::studio_export(doc(), folder(args)?)? })),
             "list_rule_sets" => {
@@ -426,14 +455,49 @@ pub fn mcp_status(server: State<Mcp>) -> Status {
     server.status()
 }
 
-/// Switch the server on or off, allow changes or not, or move it to another port.
+/// Switch the server on or off, say what clients may do, or move it to another port.
 #[tauri::command(async)]
-pub fn mcp_set(server: State<Mcp>, enabled: Option<bool>, changes: Option<bool>, port: Option<u16>) -> Result<Status, String> {
-    server.set(enabled, changes, port)
+pub fn mcp_set(server: State<Mcp>, enabled: Option<bool>, scopes: Option<Vec<Scope>>, port: Option<u16>) -> Result<Status, String> {
+    server.set(enabled, scopes, port)
 }
 
 /// A new token; clients with the old one are no longer let in.
 #[tauri::command(async)]
 pub fn mcp_renew(server: State<Mcp>) -> Status {
     server.renew()
+}
+
+/// How much of a window's model AI clients get to see.
+#[derive(serde::Serialize)]
+pub struct Sharing {
+    /// The server runs: a client with the token is let in.
+    running: bool,
+    /// The workspace keeps its data from clients, whatever the settings allow.
+    private: bool,
+    /// What clients may do with this window: the scopes of the settings, without the data where the workspace keeps it.
+    scopes: Vec<Scope>,
+}
+
+fn sharing_of(app: &App, server: &Mcp) -> Sharing {
+    let private = app.workspace.lock().unwrap().private;
+    let granted = server.granted();
+    Sharing { running: granted.is_some(), private, scopes: granted.map(|g| if private { g.without_data() } else { g }).unwrap_or_default().list() }
+}
+
+#[tauri::command]
+pub fn mcp_sharing(app: Doc, server: State<Mcp>) -> Sharing {
+    sharing_of(&app, &server)
+}
+
+/// Keep the data of this window's workspace from AI clients, or no longer. It is kept with the workspace.
+#[tauri::command]
+pub fn mcp_private(app: Doc, server: State<Mcp>, on: bool) -> Sharing {
+    {
+        let mut ws = app.workspace.lock().unwrap();
+        if ws.private != on {
+            ws.private = on;
+            ws.touch();
+        }
+    }
+    sharing_of(&app, &server)
 }
