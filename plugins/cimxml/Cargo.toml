@@ -1,0 +1,21 @@
+[package]
+name = "cimlens-cimxml"
+version = "0.0.1"
+edition = "2021"
+description = "CIMXML (CGMES 2.4.15 / 3.0) for CIMlens: read it as fast as the hardware allows, and write it back as it was but for what changed"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens-model = { workspace = true }
+cimlens-plugin = { workspace = true }
+hashbrown = { workspace = true }
+memchr = { workspace = true }
+memmap2 = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+
+[features]
+# A small model and ways to get at it, for the tests of crates built on this one.
+test-support = []

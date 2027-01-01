@@ -1,0 +1,17 @@
+[package]
+name = "cimlens-regions"
+version = "0.0.1"
+edition = "2021"
+description = "Region export for CIMlens: what belongs to one geographical region, written as a model of its own"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens = { path = "../.." }
+rayon = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+cimlens-cimxml = { workspace = true, features = ["test-support"] }

@@ -1,0 +1,17 @@
+[package]
+name = "cimlens-diff"
+version = "0.0.1"
+edition = "2021"
+description = "Difference models (IEC 61970-552) for CIMlens: read, apply and write them, and compare two models"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens-model = { workspace = true }
+cimlens-cimxml = { workspace = true }
+cimlens-plugin = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+cimlens-cimxml = { workspace = true, features = ["test-support"] }

@@ -1,0 +1,13 @@
+[package]
+name = "cimlens-curves"
+version = "0.0.1"
+edition = "2021"
+description = "Curves and tables for CIMlens: the points of a tap changer table, a capability curve and the like, gathered into rows"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens = { path = "../.." }
+serde = { workspace = true }
+serde_json = { workspace = true }

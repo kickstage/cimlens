@@ -1,0 +1,16 @@
+[package]
+name = "cimlens-diagrams"
+version = "0.0.1"
+edition = "2021"
+description = "Diagrams for CIMlens: the diagram layout a model brings along, read as lines and symbols"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens = { path = "../.." }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+cimlens-cimxml = { workspace = true, features = ["test-support"] }

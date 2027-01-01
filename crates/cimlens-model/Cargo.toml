@@ -1,0 +1,18 @@
+[package]
+name = "cimlens-model"
+version = "0.0.1"
+edition = "2021"
+description = "In-memory object store for CIM models: built from graphs, queried without copying, changed"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens-plugin = { workspace = true }
+foldhash = { workspace = true }
+hashbrown = { workspace = true }
+libdeflater = { workspace = true }
+memchr = { workspace = true }
+memmap2 = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }

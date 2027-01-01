@@ -1,0 +1,22 @@
+[package]
+name = "cimlens-wasm"
+version = "0.0.1"
+edition = "2021"
+description = "Runs CIMlens plugins that are loaded while the application runs: WebAssembly components, each in a sandbox"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens-model = { workspace = true }
+cimlens-plugin = { workspace = true }
+rustls-native-certs = "0.8"
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Only what running a component takes: no profiling, no pooling, no garbage-collected references, no debugging aids.
+wasmtime = { version = "51", default-features = false, features = ["runtime", "cranelift", "component-model", "parallel-compilation", "demangle", "std", "anyhow"] }
+wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }
+
+[dev-dependencies]
+cimlens = { path = "../.." }
+cimlens-cimxml = { workspace = true, features = ["test-support"] }

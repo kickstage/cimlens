@@ -1,0 +1,173 @@
+name: Release
+
+# Builds the installers for macOS, Windows and Linux.
+#
+# A tag `v<version>` puts them into a draft release on GitHub, to look at and publish by hand.
+# Started by hand (Actions > Release > Run workflow) it only builds, and keeps the installers
+# as artifacts of the run: a way to try the build without releasing anything.
+#
+# Signing. Nothing here needs a secret; what is missing is left out:
+#
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+#     The application's own update key. With it the release carries the signed update packages
+#     and `latest.json`. Once the release is published, kickstage/cimlens-updates takes that file
+#     and serves it as https://updates.cimlens.com/latest.json, where the application looks for a
+#     new version. Without the key there are installers only, and installed copies are not told
+#     about the release.
+#
+#   macOS: APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
+#          APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_P8
+#     A Developer ID certificate and an App Store Connect key to notarize with. Without them
+#     the application is signed ad hoc: it runs, and Gatekeeper warns the first time it is opened.
+#
+#   Windows: nothing yet. The installers are unsigned and SmartScreen warns. Signing goes into
+#     `bundle.windows.signCommand` of tauri.conf.json once there is a certificate.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple silicon)
+            os: macos-latest
+            target: aarch64-apple-darwin
+          - name: macOS (Intel)
+            os: macos-latest
+            target: x86_64-apple-darwin
+          - name: Windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          # The oldest Ubuntu GitHub offers: what is built here runs on it and on everything newer.
+          - name: Linux
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag is the version of the application
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but tauri.conf.json says $version."
+            exit 1
+          fi
+
+      - name: System libraries for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            app/pnpm-lock.yaml
+            docs/pnpm-lock.yaml
+
+      # The build of the interface builds the documentation into it as the application's help.
+      - name: Packages
+        run: |
+          pnpm --dir docs install --frozen-lockfile
+          pnpm --dir app install --frozen-lockfile
+
+      # What there is no secret for is switched off, so that the build goes through without it.
+      # A secret that is not set reaches a step as an empty text; the keys go on to the build
+      # only where they hold something, because an empty key is taken for a broken one.
+      - name: What can be signed
+        shell: bash
+        env:
+          UPDATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          UPDATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          pass() { # name, value: into the environment of the steps that follow
+            { echo "$1<<__END__"; printf '%s\n' "$2"; echo "__END__"; } >> "$GITHUB_ENV"
+          }
+          bundle=""
+          if [ -n "$UPDATE_KEY" ]; then
+            pass TAURI_SIGNING_PRIVATE_KEY "$UPDATE_KEY"
+            pass TAURI_SIGNING_PRIVATE_KEY_PASSWORD "$UPDATE_KEY_PASSWORD"
+          else
+            echo "::notice::No update key: installers only, without update packages and latest.json."
+            bundle='"createUpdaterArtifacts": false'
+          fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            if [ -n "$APPLE_CERTIFICATE" ]; then
+              pass APPLE_CERTIFICATE "$APPLE_CERTIFICATE"
+              pass APPLE_CERTIFICATE_PASSWORD "$APPLE_CERTIFICATE_PASSWORD"
+              pass APPLE_SIGNING_IDENTITY "$APPLE_SIGNING_IDENTITY"
+              if [ -n "$APPLE_API_KEY_P8" ]; then
+                printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/notarize.p8"
+                pass APPLE_API_ISSUER "$APPLE_API_ISSUER"
+                pass APPLE_API_KEY "$APPLE_API_KEY"
+                pass APPLE_API_KEY_PATH "$RUNNER_TEMP/notarize.p8"
+              else
+                echo "::notice::No App Store Connect key: signed, but not notarized."
+              fi
+            else
+              echo "::notice::No Apple certificate: signed ad hoc, Gatekeeper warns on first opening."
+              bundle="${bundle:+$bundle, }\"macOS\": { \"signingIdentity\": \"-\" }"
+            fi
+          fi
+          echo "{ \"bundle\": { $bundle } }" > app/src-tauri/release.conf.json
+          cat app/src-tauri/release.conf.json
+
+      - uses: tauri-apps/tauri-action@v0
+        id: tauri
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: app
+          tauriScript: pnpm tauri
+          args: --target ${{ matrix.target }} --config src-tauri/release.conf.json
+          # Only a tag makes a release; it stays a draft until it is published by hand.
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: CIMlens __VERSION__
+          releaseBody: See the assets below for the installers.
+          releaseDraft: true
+          prerelease: false
+
+      - name: Keep the installers of a run by hand
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cimlens-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            target/${{ matrix.target }}/release/bundle/msi/*.msi
+            target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            target/${{ matrix.target }}/release/bundle/deb/*.deb
+            target/${{ matrix.target }}/release/bundle/rpm/*.rpm

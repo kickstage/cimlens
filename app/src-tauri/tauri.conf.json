@@ -1,0 +1,86 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CIMlens",
+  "version": "0.0.1",
+  "identifier": "com.cimlens.app",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "CIMlens",
+        "width": 1320,
+        "height": 840,
+        "minWidth": 720,
+        "minHeight": 420,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 14,
+          "y": 20
+        }
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' cimlens-plugin: http://cimlens-plugin.localhost; style-src 'self' 'unsafe-inline' cimlens-plugin: http://cimlens-plugin.localhost; img-src 'self' data: cimlens-plugin: http://cimlens-plugin.localhost; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": true,
+    "publisher": "Kickstage",
+    "copyright": "Copyright © 2026 Kick Stage d.o.o.",
+    "homepage": "https://kickstage.com",
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "cimlens"
+        ],
+        "name": "CIMlens workspace",
+        "description": "CIMlens workspace",
+        "role": "Editor",
+        "rank": "Owner"
+      },
+      {
+        "ext": [
+          "cimlensplugin"
+        ],
+        "name": "CIMlens plugin",
+        "description": "CIMlens plugin",
+        "role": "Viewer",
+        "rank": "Owner"
+      },
+      {
+        "ext": [
+          "xml",
+          "rdf",
+          "zip"
+        ],
+        "name": "CGMES model",
+        "description": "CGMES model (CIMXML or zip)",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://updates.cimlens.com/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY3RDEyNDg4RDFCOUE5NTQKUldSVXFiblJpQ1RSWjNHaGVOb090a1RIald4ODJJeUdYdE9MdFNCMVdwaFNhOEFkck5IL2FPWXQK"
+    }
+  }
+}

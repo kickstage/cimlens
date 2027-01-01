@@ -1,0 +1,16 @@
+{
+  "name": "cimlens-docs",
+  "private": true,
+  "version": "0.0.1",
+  "license": "MIT",
+  "type": "module",
+  "description": "The CIMlens documentation as a site: published on the web, and built into the application as its help",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build --outDir ../target/docs",
+    "build:help": "vitepress build --base /help/ --outDir ../app/public/help"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4"
+  }
+}

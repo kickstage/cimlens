@@ -1,0 +1,88 @@
+// What passes between CIMlens and a plugin that is loaded while it runs.
+//
+// Structured values (what a plugin brings, parameters, findings, outcomes, objects of the model) cross as
+// JSON text in the shapes `cimlens-plugin` defines; files and the tables of a graph cross as bytes.
+// A plugin written in Rust does not see any of this: it implements the traits of `cimlens-plugin` and
+// exports itself with `export_plugin!`.
+package cimlens:plugin@0.1.0;
+
+interface types {
+    /// A file: its name, without a folder, and what is in it.
+    record file {
+        name: string,
+        data: list<u8>,
+    }
+
+    /// A graph put together object by object. `frags` and `props` are the tables in little-endian:
+    /// per property `pred: u32, len: u32, off: u64`; per object
+    /// `id-off: u64, id-hash: u64, id-len: u32, class: u32, prop-start: u32, prop-len: u32, graph: u32`.
+    /// Offsets are places in `values`; `id-hash` is not read, and `graph` is 0.
+    record built {
+        name: string,
+        values: list<u8>,
+        syms: list<string>,
+        frags: list<u8>,
+        props: list<u8>,
+    }
+
+    variant part {
+        built(built),
+        document(file),
+    }
+
+    record loaded {
+        graphs: list<part>,
+        title: string,
+        notes: list<string>,
+    }
+}
+
+/// What CIMlens offers a plugin while it works.
+interface host {
+    /// Say a line about the step at work.
+    progress: func(step: string);
+    /// Whether the user asked for the work to stop.
+    cancelled: func() -> bool;
+    /// Identifier of the object on show.
+    selected: func() -> option<string>;
+    /// The certificates this computer trusts, each in DER; none unless the plugin was granted them.
+    trust-roots: func() -> list<list<u8>>;
+
+    // The loaded model, as `cimlens_plugin::Model` has it. Lists come as JSON.
+    count: func() -> u64;
+    classes: func() -> string;
+    files: func() -> string;
+    objects: func(class: option<string>, offset: u64, limit: u64) -> string;
+    object: func(id: string) -> option<string>;
+    attributes: func(id: string) -> string;
+    incoming: func(id: string) -> string;
+    literal: func(id: string, suffix: string) -> option<string>;
+    iri: func(suffix: string) -> option<string>;
+    scan: func(class: option<string>, attributes: list<string>) -> string;
+    search: func(query: string, limit: u32) -> string;
+}
+
+/// What a plugin offers CIMlens.
+interface guest {
+    use types.{file, part, loaded};
+
+    /// What the plugin is and brings: a `Description` as JSON.
+    describe: func() -> string;
+    /// Read a model from the data source `source`; `values` are what was entered, as a JSON object.
+    load: func(source: string, values: string) -> result<loaded, string>;
+    /// Read files of the format `format`.
+    read: func(format: string, files: list<file>) -> result<list<part>, string>;
+    /// The files the exporter `exporter` makes of the model.
+    export-files: func(exporter: string, values: string) -> result<list<file>, string>;
+    /// What the check `check` finds: a list of findings as JSON.
+    check: func(check: string, values: string) -> result<string, string>;
+    /// Run the command `command`: its outcome as JSON.
+    run: func(command: string, values: string) -> result<string, string>;
+    /// A question of the plugin's own user interface: JSON in, JSON out.
+    call: func(method: string, payload: string) -> result<string, string>;
+}
+
+world plugin {
+    import host;
+    export guest;
+}

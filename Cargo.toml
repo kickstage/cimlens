@@ -1,0 +1,68 @@
+[package]
+name = "cimlens"
+version = "0.0.1"
+edition = "2021"
+description = "CIMlens as a library: a loaded CGMES model with its schema and views, and what can be done with one"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens-model = { workspace = true }
+cimlens-cimxml = { workspace = true }
+cimlens-plugin = { workspace = true }
+cimlens-diff = { workspace = true }
+hashbrown = { workspace = true }
+libdeflater = { workspace = true }
+memchr = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rust_xlsxwriter = { version = "0.106.0", features = ["zlib"], optional = true }
+
+[dev-dependencies]
+cimlens-cimxml = { workspace = true, features = ["test-support"] }
+
+[features]
+xlsx = ["dep:rust_xlsxwriter"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+# Unwinding stays on: a panic inside the rule engine must end that rule file, not the app.
+
+[workspace]
+members = ["crates/*", "plugins/*", "app/src-tauri", "examples/plugin-demo"]
+exclude = ["crates/cimlens-wasm/tests/fixture"]
+
+[workspace.package]
+repository = "https://github.com/kickstage/cimlens"
+
+[workspace.dependencies]
+cimlens-model = { path = "crates/cimlens-model" }
+cimlens-cimxml = { path = "plugins/cimxml" }
+cimlens-plugin = { path = "crates/cimlens-plugin" }
+cimlens-diff = { path = "crates/cimlens-diff" }
+foldhash = "0.1"
+hashbrown = "0.15"
+libdeflater = "1"
+memchr = "2"
+memmap2 = "0.9"
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# `tauri dev` builds unoptimised; keep the parser and store fast there so
+# loading a real model in dev mode still feels like the release build.
+[profile.dev.package.cimlens-model]
+opt-level = 3
+
+[profile.dev.package.cimlens-cimxml]
+opt-level = 3
+
+[profile.dev.package.cimlens-diff]
+opt-level = 3
+
+[profile.dev.package.cimlens]
+opt-level = 3

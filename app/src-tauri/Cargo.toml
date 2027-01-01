@@ -1,0 +1,52 @@
+[package]
+name = "cimlens-app"
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+repository.workspace = true
+publish = false
+description = "Desktop browser for CGMES models"
+
+[lib]
+name = "cimlens_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cimlens"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+# Start with the example plugin (`examples/plugin-demo`), to see what a plugin can bring.
+demo = ["dep:cimlens-plugin-demo"]
+
+[dependencies]
+cimlens = { path = "../..", features = ["xlsx"] }
+# Plugins that are installed while the application runs.
+cimlens-wasm = { path = "../../crates/cimlens-wasm" }
+cimlens-cimxml = { workspace = true }
+cimlens-differences = { path = "../../plugins/differences" }
+cimlens-rules = { path = "../../plugins/rules" }
+cimlens-query = { path = "../../plugins/query" }
+cimlens-diagrams = { path = "../../plugins/diagrams" }
+cimlens-map = { path = "../../plugins/map" }
+cimlens-curves = { path = "../../plugins/curves" }
+cimlens-regions = { path = "../../plugins/regions" }
+cimlens-mcp = { path = "../../plugins/mcp" }
+cimlens-plugin-demo = { path = "../../examples/plugin-demo", optional = true }
+serde = { version = "1", features = ["derive"] }
+# For the token that stops a query; the evaluator itself is behind cimlens' "sparql" feature.
+spareval = "0.2"
+# The plugin configuration in tauri.conf.json is built into the binary as JSON.
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-window-state = "2"
+# New versions of the app. TLS through the operating system here too, for the same reason as ureq below.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "zip"] }
+# Opens the maker's website in the browser.
+open = "5"
+# TLS through the operating system, with its trust store: no bundled certificate list, and company proxies with their own CA work.
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }

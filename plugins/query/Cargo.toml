@@ -1,0 +1,19 @@
+[package]
+name = "cimlens-query"
+version = "0.0.1"
+edition = "2021"
+description = "SPARQL for CIMlens: queries answered from the loaded model's own indexes"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens = { path = "../.." }
+serde = { workspace = true }
+# The SPARQL evaluator of Oxigraph, run on the store itself.
+spareval = "0.2"
+spargebra = "0.4"
+oxrdf = "0.3"
+
+[dev-dependencies]
+cimlens-cimxml = { workspace = true }

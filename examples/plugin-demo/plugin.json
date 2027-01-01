@@ -1,0 +1,9 @@
+{
+  "id": "demo",
+  "title": "Demo",
+  "version": "0.0.1",
+  "author": "Kickstage",
+  "description": "The example plugin: an export, a check, two commands and a section on the page of every object.",
+  "backend": "plugin.wasm",
+  "ui": "ui/index.js"
+}

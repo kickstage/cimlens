@@ -1,0 +1,17 @@
+[package]
+name = "cimlens-wasm-fixture"
+version = "0.0.1"
+edition = "2021"
+description = "A plugin for the tests of cimlens-wasm: one that reads, one that builds, and ones that misbehave"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+cimlens-plugin = { path = "../../../cimlens-plugin", features = ["guest"] }
+serde_json = "1"
+
+# Not part of the workspace: it is built for wasm32-wasip2 by the tests that load it.
+[workspace]

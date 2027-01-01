@@ -1,0 +1,23 @@
+[package]
+name = "cimlens-rules"
+version = "0.0.1"
+edition = "2021"
+description = "Rule sets (SHACL, with SPARQL constraints) for CIMlens: run them on the loaded model"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens = { path = "../.." }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Rule sets are evaluated by rudof. Heavy, which is why this is a crate of its own.
+shacl = "0.3.49"
+rudof_rdf = { version = "0.3.49", default-features = false }
+sparql_service = "0.3.49"
+# Already part of rudof; used directly to read names and descriptions out of rule files.
+oxttl = "0.2"
+oxrdf = "0.3"
+
+[dev-dependencies]
+cimlens-cimxml = { workspace = true, features = ["test-support"] }

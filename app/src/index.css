@@ -1,0 +1,170 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+/* The plugins that are part of CIMlens keep what they draw in their own folders: their class names count too. A folder, as a pattern with a star in it finds nothing. */
+@source "../../plugins";
+
+/* The type scale: text is 13px; what stands beside it is small, titles a step up. */
+@theme {
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.4;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.4;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.35;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* What CIMlens adds: the row chosen in a list, findings, what is one's own (the studio's projects), and the palettes of plots, the map and XML. */
+  --color-selected: var(--selected);
+  --color-warning: var(--warning);
+  --color-own: var(--own);
+  --color-own-tint: var(--own-tint);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-map-sea: var(--map-sea);
+  --color-map-land: var(--map-land);
+  --color-map-border: var(--map-border);
+  --color-x-tag: var(--x-tag);
+  --color-x-attr: var(--x-attr);
+  --color-x-value: var(--x-value);
+}
+
+:root {
+  color-scheme: light dark;
+  --radius: 0.375rem;
+  --background: #ffffff;
+  --foreground: #1c2024;
+  --card: #ffffff;
+  --card-foreground: #1c2024;
+  --popover: #ffffff;
+  --popover-foreground: #1c2024;
+  --primary: #0b7a6b;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f6f7;
+  --secondary-foreground: #1c2024;
+  --muted: #f5f6f7;
+  --muted-foreground: #6b737c;
+  --accent: #eceff1;
+  --accent-foreground: #1c2024;
+  --destructive: #b3261e;
+  --border: #dfe2e5;
+  --input: #d3d7db;
+  --ring: #0b7a6b;
+  --selected: #d6efe9;
+  --warning: #d9a400;
+  --own: #5746af;
+  --own-tint: #f1effb;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --map-sea: #dde6ec;
+  --map-land: #f6f5f1;
+  --map-border: #c3c8cc;
+  --x-tag: #0b6e99;
+  --x-attr: #8a4baf;
+  --x-value: #9a5b13;
+  /* A row of any list. */
+  --row: 24px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #16191c;
+    --foreground: #e4e7ea;
+    --card: #1d2125;
+    --card-foreground: #e4e7ea;
+    --popover: #1d2125;
+    --popover-foreground: #e4e7ea;
+    --primary: #4fc3ae;
+    --primary-foreground: #0c1a17;
+    --secondary: #1d2125;
+    --secondary-foreground: #e4e7ea;
+    --muted: #1d2125;
+    --muted-foreground: #8b949e;
+    --accent: #242a2f;
+    --accent-foreground: #e4e7ea;
+    --destructive: #ff8a80;
+    --border: #2c3238;
+    --input: #363d44;
+    --ring: #4fc3ae;
+    --selected: #1f3f3a;
+    --own: #b3a7f5;
+    --own-tint: #272340;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --map-sea: #12161a;
+    --map-land: #20252a;
+    --map-border: #3a424a;
+    --x-tag: #6cb6ff;
+    --x-attr: #d2a8ff;
+    --x-value: #e3b77a;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+  /* A desktop window: nothing is selected by dragging over it unless it is text to take along. */
+  body {
+    @apply bg-background text-foreground font-sans text-sm;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+  input,
+  textarea,
+  [contenteditable] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+@layer base {
+  /* Anything that reacts to a click shows the hand. */
+  button:not(:disabled),
+  select:not(:disabled),
+  [role="tab"],
+  [role="option"],
+  [role="menuitem"] {
+    cursor: pointer;
+  }
+}

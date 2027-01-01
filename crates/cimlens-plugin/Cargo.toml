@@ -1,0 +1,18 @@
+[package]
+name = "cimlens-plugin"
+version = "0.0.1"
+edition = "2021"
+description = "What a CIMlens plugin is written against: the things it can bring and what it is given to work with"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+foldhash = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+wit-bindgen = { version = "0.64", optional = true }
+
+[features]
+# The side of a plugin that is loaded while CIMlens runs: built for wasm32-wasip2, exported with `export_plugin!`.
+guest = ["dep:wit-bindgen"]

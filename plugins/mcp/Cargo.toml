@@ -1,0 +1,23 @@
+[package]
+name = "cimlens-mcp"
+version = "0.0.1"
+edition = "2021"
+description = "An MCP server for CIMlens: the model on show, its problems and its schema, for AI clients on this computer"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens = { path = "../.." }
+cimlens-query = { path = "../query" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The cancel switch a query is run with.
+spareval = "0.2"
+# The endpoint is plain HTTP on this computer only: one POST per message.
+tiny_http = "0.12"
+# The token a client shows.
+getrandom = "0.3"
+
+[dev-dependencies]
+cimlens-cimxml = { workspace = true, features = ["test-support"] }

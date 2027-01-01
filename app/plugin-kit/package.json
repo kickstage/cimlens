@@ -1,0 +1,18 @@
+{
+  "name": "@cimlens/plugin-kit",
+  "private": true,
+  "version": "0.0.1",
+  "license": "MIT",
+  "description": "What the user interface of a CIMlens plugin is written against and built with",
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./vite": { "types": "./vite.d.ts", "default": "./vite.js" }
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "vite": "^7"
+  }
+}

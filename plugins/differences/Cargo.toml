@@ -1,0 +1,14 @@
+[package]
+name = "cimlens-differences"
+version = "0.0.1"
+edition = "2021"
+description = "Difference models (IEC 61970-552) for CIMlens: the edits made to a model, on their way out"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+cimlens = { path = "../.." }
+
+[dev-dependencies]
+cimlens-cimxml = { workspace = true, features = ["test-support"] }

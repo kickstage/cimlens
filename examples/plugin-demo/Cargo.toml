@@ -1,0 +1,24 @@
+[package]
+name = "cimlens-plugin-demo"
+version = "0.0.1"
+edition = "2021"
+description = "An example of a CIMlens plugin: one of each thing a plugin can bring"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+# A plugin is written against `cimlens-plugin` alone; that is what lets this one be compiled in or loaded while CIMlens runs.
+[lib]
+# `cdylib` is what a build for wasm32-wasip2 turns into the plugin; `rlib` is for compiling it in.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cimlens-plugin = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+cimlens = { path = "../.." }
+cimlens-cimxml = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+cimlens-plugin = { workspace = true, features = ["guest"] }
