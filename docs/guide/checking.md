@@ -36,12 +36,13 @@ More packages can be downloaded there. Downloads come from ENTSO-E's library on 
 Rule sets go beyond the schema: they are SHACL constraints such as ENTSO-E's quality rules (QoCDC). Run them with Model > Run Rules… (Cmd/Ctrl+R):
 
 1. Choose the rule sets and files to run.
-2. Start the run. It reports its progress in the status bar and can be stopped between files; what was found so far is kept.
-3. When the run ends, its findings join the Problems list.
+2. Start the run. A dialog shows its progress: the rule file at work and, for a rule with many objects, how many of them are checked. Hide it to keep working; the status bar then has a line about the run, with Details to bring the dialog back. The run can be stopped at any time; the findings of the rule files that are finished are kept.
+3. When the run ends, its findings join the Problems list, and the dialog says what the run came to. A rule file that could not be run is listed there with the full error, which can be copied.
 
 Good to know:
 
-- Rules of a profile only look at that profile's files.
+- Rules of a profile only look at that profile's files; those of equipment and topology see the boundary files too. Rule files that compare profiles (their names say CrossProfile, AllProfiles, SolvedMAS or NotSolvedMAS) look at the whole model.
+- Where a rule asks for an object of a class, such as a Switch, an object of a subclass, such as a Breaker, is accepted. The schema says which classes those are.
 - **SPARQL rules are the slow kind.** On a large model a single file can take minutes and several GB of memory. The dialog marks them, and lets you pick only the quick ones.
 - You can keep working while a run is going.
 

@@ -98,8 +98,8 @@ export default function Rules(props: { onClose: () => void; onRun: (chosen: stri
       dismiss="Cancel"
       note={
         slow
-          ? "The selection includes SPARQL rules. On a large model they can take minutes and several GB of memory; the run can be stopped between files."
-          : "Rules of a profile only look at that profile's files. Findings join the Problems list when the run ends."
+          ? "The selection includes SPARQL rules. On a large model they can take minutes and several GB of memory; the run can be stopped at any time."
+          : "Rules of a profile look at that profile's files; those that compare profiles look at the whole model. Findings join the Problems list when the run ends."
       }
       primary={
         <Button disabled={total === 0} onClick={run}>

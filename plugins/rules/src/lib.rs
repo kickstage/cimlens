@@ -17,8 +17,9 @@ use cimlens::plugin::{look, Check, Context, Finding, Host, Level, Plugin};
 use cimlens::source::Values;
 use cimlens::standards::Library;
 use cimlens::view::RuleResult;
+use rudof_rdf::rdf_core::query::QueryRDF;
 use rudof_rdf::rdf_core::term::Object;
-use rudof_rdf::rdf_core::{RDFFormat, SHACLPath};
+use rudof_rdf::rdf_core::{RDFFormat, Rdf, SHACLPath};
 use rudof_rdf::rdf_impl::ReaderMode;
 use serde::Serialize;
 use serde_json::Value;
@@ -27,11 +28,12 @@ use shacl::rdf::ShaclParser;
 use shacl::types::Severity;
 use shacl::validator::processor::{GraphValidation, ShaclProcessor};
 use shacl::validator::store::Graph;
-use shacl::validator::{ShaclConfig, ShaclValidationMode};
+use shacl::validator::{ShaclConfig, ShaclValidationMode, ValidationStep, ValidationWatch};
 use sparql_service::RdfData;
 use std::collections::HashMap;
-use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 
 const SH: &str = "http://www.w3.org/ns/shacl#";
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -151,10 +153,15 @@ impl Check for Run {
                 &shared,
                 // The model is only held while it is copied out.
                 &mut |scope| look(cx, |session| session.rule_data(scope, &types)).ok().flatten(),
+                &|class| look(cx, |session| session.subclasses(class)).unwrap_or_default(),
                 &mut |p| {
                     if p.stage != "done" {
-                        let step = if p.stage == "data" { "Handing the model to the rule engine…" } else { p.file.as_str() };
-                        cx.step_found(p.done + before, wanted, step, p.findings + so_far);
+                        let step = match (p.stage, p.rule.is_empty()) {
+                            ("data", _) => "Handing the model to the rule engine…".to_string(),
+                            (_, true) => p.file.clone(),
+                            (_, false) => format!("{} · {}, {} of {} objects", p.file, p.rule, grouped(p.rule_done), grouped(p.rule_total)),
+                        };
+                        cx.step_found(p.done + before, wanted, &step, p.findings + so_far);
                     }
                 },
                 &|| cx.cancelled(),
@@ -251,7 +258,8 @@ fn local(iri: &str) -> &str {
 /// across profiles, and those of other standards, see the whole model.
 fn scope(name: &str) -> u16 {
     let n = name.to_ascii_lowercase();
-    if ["crossprofile", "allprofiles", "header", "common"].iter().any(|k| n.contains(k)) {
+    // The rules of a model authority set (MAS) compare what its profiles say about an object.
+    if ["crossprofile", "allprofiles", "header", "common", "solvedmas"].iter().any(|k| n.contains(k)) {
         return 0;
     }
     let bit = |profile: &str| cimlens::schema::PROFILES.iter().position(|p| *p == profile).map_or(0, |i| 1u16 << i);
@@ -270,7 +278,13 @@ fn scope(name: &str) -> u16 {
         ("shortcircuit", "EQ"),
     ] {
         if n.contains(key) {
-            return bit(profile);
+            // Equipment and topology refer to the boundary, which has files of its own.
+            let boundary = match profile {
+                "EQ" => bit("EQBD"),
+                "TP" => bit("TPBD"),
+                _ => 0,
+            };
+            return bit(profile) | boundary;
         }
     }
     0
@@ -354,8 +368,21 @@ pub fn inspect(file: &RuleFile) -> FileInfo {
     info
 }
 
+/// A count with its thousands set apart, as the status bar writes them.
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Where a run stands.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct Progress {
     /// Rule files finished and in all.
     pub done: usize,
@@ -365,6 +392,10 @@ pub struct Progress {
     /// Title of the rule file at work.
     pub file: String,
     pub findings: usize,
+    /// The rule of that file with the most objects still to check, and how many of them are checked. Empty while no rule with many objects is at work.
+    pub rule: String,
+    pub rule_done: usize,
+    pub rule_total: usize,
 }
 
 #[derive(Default)]
@@ -391,21 +422,148 @@ fn term(object: &Object) -> String {
     }
 }
 
-fn check(validation: &mut GraphValidation, file: &RuleFile, shared: &[(&RuleFile, &FileInfo)]) -> Result<Vec<shacl::validator::report::ValidationResult>, String> {
+/// The prefixes a Turtle file declares, each with its namespace.
+fn prefixes_of(text: &str) -> Vec<(String, String)> {
+    let mut prefixes = Vec::new();
+    for line in text.lines() {
+        let line = line.trim_start();
+        let Some(rest) = line.strip_prefix("@prefix").or_else(|| line.get(..6).filter(|w| w.eq_ignore_ascii_case("prefix")).map(|_| &line[6..])) else {
+            continue;
+        };
+        let Some((name, rest)) = rest.trim_start().split_once(':') else {
+            continue;
+        };
+        let iri = rest.trim_start().strip_prefix('<').and_then(|r| r.split_once('>')).map(|(iri, _)| iri);
+        let plain = |c: char| c.is_alphanumeric() || c == '_' || c == '-' || c == '.';
+        if let Some(iri) = iri.filter(|i| !i.contains(['"', '\\', ' '])) {
+            if name.chars().all(plain) {
+                prefixes.push((name.to_string(), iri.to_string()));
+            }
+        }
+    }
+    prefixes
+}
+
+/// `text`, a rule file, with every `sh:class C` that has subclasses in the schema written as a
+/// choice between `C` and each of them.
+///
+/// A rule that asks for an instance of `Switch` means a `Breaker` too, and the files of a model
+/// do not say that one is the other. Saying it in the data instead would also make the rules
+/// written for `RegulatingControl` apply to every `TapChangerControl`, which the published rule
+/// files do not expect: they are written for data without inheritance.
+fn with_subclasses<'a>(text: &'a str, subclasses: &dyn Fn(&str) -> Vec<String>) -> std::borrow::Cow<'a, str> {
+    const KEY: &str = "sh:class";
+    if !text.contains(KEY) {
+        return text.into();
+    }
+    let prefixes = prefixes_of(text);
+    let mut out = String::with_capacity(text.len() + 1024);
+    for line in text.split_inclusive('\n') {
+        let at = line.find(KEY).filter(|_| !line.trim_start().starts_with('#'));
+        let found = at.and_then(|at| {
+            let apart = line[..at].chars().next_back().is_none_or(char::is_whitespace);
+            let rest = &line[at + KEY.len()..];
+            let value = rest.trim_start();
+            let end = value.find(|c: char| c.is_whitespace() || c == ';' || c == ',' || c == ']')?;
+            let token = value[..end].trim_end_matches('.');
+            let after = &value[token.len()..];
+            let iri = match token.strip_prefix('<') {
+                Some(full) => full.strip_suffix('>')?.to_string(),
+                None => {
+                    let (prefix, local) = token.split_once(':')?;
+                    format!("{}{local}", prefixes.iter().find(|(name, _)| name == prefix)?.1)
+                }
+            };
+            // Several classes at once are all asked for; that is left as it is written.
+            (apart && rest.starts_with(char::is_whitespace) && !after.trim_start().starts_with(',')).then_some((at, token, iri, after))
+        });
+        match found.map(|(at, token, iri, after)| (at, token, after, subclasses(&iri))) {
+            Some((at, token, after, subs)) if !subs.is_empty() && subs.iter().all(|s| !s.contains(['>', ' ', '"'])) => {
+                out.push_str(&line[..at]);
+                out.push_str(&format!("sh:or ( [ {KEY} {token} ]"));
+                for sub in subs {
+                    out.push_str(&format!(" [ {KEY} <{sub}> ]"));
+                }
+                out.push_str(" )");
+                out.push_str(after);
+            }
+            _ => out.push_str(line),
+        }
+    }
+    out.into()
+}
+
+/// Prefix declarations, as Turtle, for the queries that name a graph with `sh:prefixes` that declares none.
+///
+/// SHACL takes the prefixes of a query from the `sh:declare` of that graph. Some published rule
+/// files leave them out and count on the prefixes of the Turtle file, which are declared here in their place.
+fn missing_declarations<'a>(shapes: &RdfData, files: impl Iterator<Item = &'a RuleFile>) -> String {
+    let mut probe = shapes.clone();
+    if probe.check_store().is_err() {
+        return String::new();
+    }
+    let query = "SELECT DISTINCT ?graph WHERE { ?query <http://www.w3.org/ns/shacl#prefixes> ?graph \
+                 FILTER NOT EXISTS { ?graph <http://www.w3.org/ns/shacl#declare> ?declaration } }";
+    let Ok(found) = probe.query_select(query) else {
+        return String::new();
+    };
+    let graphs: Vec<String> = found
+        .iter()
+        .filter_map(|s| match RdfData::term_as_object(s.find_solution("graph")?) {
+            Ok(Object::Iri(iri)) => Some(iri.as_str().to_string()),
+            _ => None,
+        })
+        .collect();
+    if graphs.is_empty() {
+        return String::new();
+    }
+    let mut prefixes: Vec<(String, String)> = Vec::new();
+    for file in files {
+        for (name, iri) in prefixes_of(&file.text) {
+            if !prefixes.iter().any(|(n, _)| *n == name) {
+                prefixes.push((name, iri));
+            }
+        }
+    }
+    let mut turtle = String::new();
+    for graph in graphs.iter().filter(|g| !g.contains(['>', ' ', '"'])) {
+        for (name, iri) in &prefixes {
+            turtle.push_str(&format!(
+                "<{graph}> <http://www.w3.org/ns/shacl#declare> [ <http://www.w3.org/ns/shacl#prefix> \"{name}\" ; <http://www.w3.org/ns/shacl#namespace> \"{iri}\"^^<http://www.w3.org/2001/XMLSchema#anyURI> ] .\n"
+            ));
+        }
+    }
+    turtle
+}
+
+/// Run the rules of `parts`, a rule file and those read along with it, on the model.
+fn check(validation: &mut GraphValidation, parts: &[RuleFile], watch: ValidationWatch) -> Result<Vec<shacl::validator::report::ValidationResult>, String> {
     let mut shapes = RdfData::new();
-    for part in shared.iter().map(|(f, _)| *f).chain([file]) {
+    for part in parts {
         read(part.text.as_bytes(), &part.name, &RDFFormat::Turtle, &mut shapes)?;
     }
+    let declarations = missing_declarations(&shapes, parts.iter());
+    if !declarations.is_empty() {
+        read(declarations.as_bytes(), "prefixes", &RDFFormat::Turtle, &mut shapes)?;
+    }
     let schema: IRSchema = ShaclParser::new(shapes).parse().map_err(|e| e.to_string())?.try_into().map_err(|e: shacl::error::IRError| e.to_string())?;
-    let config = ShaclConfig::default().with_max_results(Some(MAX_RESULTS));
+    let config = ShaclConfig::default().with_max_results(Some(MAX_RESULTS)).with_watch(watch);
     let report = validation.validate(&schema, &ShaclValidationMode::Native, &config).map_err(|e| e.to_string())?;
     Ok(report.results().clone())
 }
 
 /// Run `files` (with `shared` read along) on the model. `data` hands out the
 /// model for a scope as N-Triples, or `None` when there is nothing of that
-/// profile. `cancel` is looked at between files.
-pub fn run(files: &[(&RuleFile, &FileInfo)], shared: &[(&RuleFile, &FileInfo)], data: &mut dyn FnMut(u16) -> Option<Vec<u8>>, progress: &mut dyn FnMut(Progress), cancel: &dyn Fn() -> bool) -> RunOut {
+/// profile. `cancel` is looked at all the time: the file at work ends within
+/// a few hundred objects, and what it found is not kept.
+pub fn run(
+    files: &[(&RuleFile, &FileInfo)],
+    shared: &[(&RuleFile, &FileInfo)],
+    data: &mut dyn FnMut(u16) -> Option<Vec<u8>>,
+    subclasses: &dyn Fn(&str) -> Vec<String>,
+    progress: &mut dyn FnMut(Progress),
+    cancel: &dyn Fn() -> bool,
+) -> RunOut {
     let mut out = RunOut::default();
     let total = files.len();
     let mut done = 0;
@@ -419,7 +577,7 @@ pub fn run(files: &[(&RuleFile, &FileInfo)], shared: &[(&RuleFile, &FileInfo)], 
             out.cancelled = true;
             break;
         }
-        progress(Progress { done, total, stage: "data", file: of_scope[0].1.title.clone(), findings: out.results.len() });
+        progress(Progress { done, total, stage: "data", file: of_scope[0].1.title.clone(), findings: out.results.len(), ..Progress::default() });
         let loaded = data(scope).ok_or_else(String::new).and_then(|nt| {
             let mut rdf = RdfData::new();
             read(&nt, "model", &RDFFormat::NTriples, &mut rdf)?;
@@ -444,9 +602,49 @@ pub fn run(files: &[(&RuleFile, &FileInfo)], shared: &[(&RuleFile, &FileInfo)], 
                 out.cancelled = true;
                 break;
             }
-            progress(Progress { done, total, stage: "rules", file: info.title.clone(), findings: out.results.len() });
-            // The engine is somebody else's code running other people's rules: a panic ends this file only.
-            let outcome = catch_unwind(AssertUnwindSafe(|| check(&mut validation, file, shared))).unwrap_or_else(|_| Err("the rule engine gave up on this file".to_string()));
+            let at = Progress { done, total, stage: "rules", file: info.title.clone(), findings: out.results.len(), ..Progress::default() };
+            progress(at.clone());
+            let (steps, heard) = mpsc::channel::<ValidationStep>();
+            let watch = ValidationWatch::new().on_step(move |step| {
+                let _ = steps.send(step.clone());
+            });
+            let parts: Vec<RuleFile> = shared.iter().map(|(f, _)| *f).chain([*file]).map(|f| RuleFile { name: f.name.clone(), text: with_subclasses(&f.text, subclasses).into_owned() }).collect();
+            let parts = &parts;
+            // The engine works on a thread of its own, so this one can pass on how far it is and whether to stop.
+            let outcome = thread::scope(|scope| {
+                let validation = &mut validation;
+                let engine = watch.clone();
+                let job = scope.spawn(move || check(validation, parts, engine));
+                // Rules with many objects that are not finished: checked and in all.
+                let mut at_work: HashMap<String, (usize, usize)> = HashMap::new();
+                let mut told = Instant::now();
+                while !job.is_finished() {
+                    if let Ok(step) = heard.recv_timeout(Duration::from_millis(100)) {
+                        let rule = term(&step.shape);
+                        if step.done >= step.total {
+                            at_work.remove(&rule);
+                        } else {
+                            at_work.insert(rule, (step.done, step.total));
+                        }
+                    }
+                    if cancel() {
+                        watch.cancel();
+                    }
+                    if told.elapsed() >= Duration::from_millis(250) {
+                        told = Instant::now();
+                        if let Some((rule, (rule_done, rule_total))) = at_work.iter().max_by_key(|(rule, (done, total))| (total - done, rule.as_str())) {
+                            let name = info.shapes.get(rule).map(|m| m.name.as_str()).filter(|n| !n.is_empty()).unwrap_or(local(rule));
+                            progress(Progress { rule: name.to_string(), rule_done: *rule_done, rule_total: *rule_total, ..at.clone() });
+                        }
+                    }
+                }
+                // The engine is somebody else's code running other people's rules: a panic ends this file only.
+                job.join().unwrap_or_else(|_| Err("the rule engine gave up on this file".to_string()))
+            });
+            if outcome.is_err() && cancel() {
+                out.cancelled = true;
+                break;
+            }
             match outcome {
                 Ok(results) => {
                     if results.len() >= MAX_RESULTS {
@@ -503,7 +701,7 @@ pub fn run(files: &[(&RuleFile, &FileInfo)], shared: &[(&RuleFile, &FileInfo)], 
             break;
         }
     }
-    progress(Progress { done, total, stage: "done", file: String::new(), findings: out.results.len() });
+    progress(Progress { done, total, stage: "done", findings: out.results.len(), ..Progress::default() });
     out
 }
 
@@ -523,6 +721,56 @@ ex:Named a sh:NodeShape ;
     sh:targetClass cim:Breaker ;
     sh:property [ sh:path cim:IdentifiedObject.name ; sh:minCount 1 ; sh:name "A breaker has a name" ; sh:message "The breaker has no name." ] .
 "#;
+
+    /// Published rule files name a graph for the prefixes of their queries and declare none in it.
+    #[test]
+    fn a_query_gets_the_prefixes_of_its_file_where_the_file_declares_none() {
+        let shapes = r#"@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cim: <http://iec.ch/TC57/2013/CIM-schema-cim16#> .
+@prefix ex: <http://example.org/shapes#> .
+
+ex:Named a sh:NodeShape ;
+    sh:targetClass cim:Breaker ;
+    sh:sparql [ sh:prefixes cim: ; sh:message "The breaker has no name." ;
+        sh:select "SELECT $this WHERE { FILTER NOT EXISTS { $this cim:IdentifiedObject.name ?name } }" ] .
+"#;
+        let file = RuleFile { name: "Equipment.ttl".into(), text: shapes.into() };
+        let info = inspect(&file);
+        let data = "<urn:uuid:b1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://iec.ch/TC57/2013/CIM-schema-cim16#Breaker> .\n";
+        let out = run(&[(&file, &info)], &[], &mut |_| Some(data.as_bytes().to_vec()), &|_| Vec::new(), &mut |_| {}, &|| false);
+        assert!(out.failed.is_empty(), "{:?}", out.failed);
+        assert_eq!(out.results.iter().map(|r| r.focus.as_str()).collect::<Vec<_>>(), ["urn:uuid:b1"]);
+    }
+
+    /// A rule for the class of a value is one for its subclasses; a rule for the objects of a class is not.
+    #[test]
+    fn a_class_asked_of_a_value_takes_its_subclasses_and_a_target_does_not() {
+        let shapes = r#"@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cim: <http://example.org/cim#> .
+@prefix ex: <http://example.org/shapes#> .
+
+ex:State a sh:NodeShape ; sh:targetClass cim:SvSwitch ; sh:property ex:State-switch .
+ex:State-switch a sh:PropertyShape ;
+    sh:class        cim:Switch ;
+    sh:path cim:SvSwitch.Switch .
+ex:Switch a sh:NodeShape ; sh:targetClass cim:Switch ; sh:property [ sh:path cim:name ; sh:minCount 1 ] .
+"#;
+        let rewritten = with_subclasses(shapes, &|class| if class.ends_with("#Switch") { vec!["http://example.org/cim#Breaker".into()] } else { Vec::new() });
+        assert!(rewritten.contains("sh:or ( [ sh:class cim:Switch ] [ sh:class <http://example.org/cim#Breaker> ] ) ;"), "{rewritten}");
+        let file = RuleFile { name: "StateVariables.ttl".into(), text: shapes.into() };
+        let info = inspect(&file);
+        let cim = "http://example.org/cim#";
+        let rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let data = format!(
+            "<urn:uuid:s1> <{rdf}> <{cim}SvSwitch> .\n<urn:uuid:s1> <{cim}SvSwitch.Switch> <urn:uuid:b1> .\n<urn:uuid:b1> <{rdf}> <{cim}Breaker> .\n\
+             <urn:uuid:s2> <{rdf}> <{cim}SvSwitch> .\n<urn:uuid:s2> <{cim}SvSwitch.Switch> <urn:uuid:l1> .\n<urn:uuid:l1> <{rdf}> <{cim}Line> .\n"
+        );
+        let subclasses = |class: &str| if class.ends_with("#Switch") { vec![format!("{cim}Breaker")] } else { Vec::new() };
+        let out = run(&[(&file, &info)], &[], &mut |_| Some(data.as_bytes().to_vec()), &subclasses, &mut |_| {}, &|| false);
+        assert!(out.failed.is_empty(), "{:?}", out.failed);
+        // The breaker is a switch where one is asked for; it has no name, and the rule for switches does not ask it for one.
+        assert_eq!(out.results.iter().map(|r| r.focus.as_str()).collect::<Vec<_>>(), ["urn:uuid:s2"]);
+    }
 
     /// The run as the application starts it: without the model held, with steps, notes and a way to stop.
     #[test]

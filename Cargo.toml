@@ -66,3 +66,11 @@ opt-level = 3
 
 [profile.dev.package.cimlens]
 opt-level = 3
+
+# The rule engine with changes that are not in a release of rudof yet: the objects of a rule are checked on all
+# cores, a run can be followed and stopped within a rule file, and a SPARQL rule is run once for all of its objects
+# where its query allows it. https://github.com/kickstage/rudof, branch run-once-prototype.
+[patch.crates-io]
+shacl = { git = "https://github.com/kickstage/rudof", rev = "dd67a198aa9fcbc8bfaab9fe13b1d76094e45125" }
+rudof_rdf = { git = "https://github.com/kickstage/rudof", rev = "dd67a198aa9fcbc8bfaab9fe13b1d76094e45125" }
+sparql_service = { git = "https://github.com/kickstage/rudof", rev = "dd67a198aa9fcbc8bfaab9fe13b1d76094e45125" }

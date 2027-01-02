@@ -2704,9 +2704,8 @@ dependencies = [
 
 [[package]]
 name = "mie"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c472f2e428f69d8ad1e170fe0980a609535047ced1d46b89dece8c3d5d4df12"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "hashlink",
  "rudof_iri",
@@ -3612,9 +3611,8 @@ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
 name = "prefixmap"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "490a29d953eef8134fbf9d48d6d5d3481ae465359c304e9550594bdefea9bd0e"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "colored",
  "indexmap 2.15.0",
@@ -4136,9 +4134,8 @@ dependencies = [
 
 [[package]]
 name = "rudof_config"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed17695056d6063934a209f58c8e29ec5d669fab543929f4c3f440989653b2e5"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "dirs 6.0.0",
  "serde",
@@ -4148,9 +4145,8 @@ dependencies = [
 
 [[package]]
 name = "rudof_iri"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ed91f79c639e93fe01ad358f42457b7f6291f16a9174c1acff01768481ed30f"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "getrandom 0.3.4",
  "indexmap 2.15.0",
@@ -4165,9 +4161,8 @@ dependencies = [
 
 [[package]]
 name = "rudof_rdf"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58d999f632a41fdc521e9fc3a8e38f045abe88974b5b5ddbce010813539cd2ee"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "colored",
  "const_format",
@@ -4209,9 +4204,8 @@ dependencies = [
 
 [[package]]
 name = "rudof_rdf_sink"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28bacf9dbe4dac14f0f76b380989fd1abef77ec4d792066c7083625b998388ae"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "oxrdf",
  "oxttl",
@@ -4224,18 +4218,16 @@ dependencies = [
 
 [[package]]
 name = "rudof_typing"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39a6758c63e85e12b8db2d20ec4531d43edee800294e323b627f7d2e056db3b3"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "either",
 ]
 
 [[package]]
 name = "rudof_viz"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15921346d0d969c3c06f8dea6e40d6145e82c5ee556b4f15798b949e9bb4e109"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "serde",
  "serde_json",
@@ -4698,9 +4690,8 @@ dependencies = [
 
 [[package]]
 name = "shacl"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02e252b7e3bfac21df4eaea251a5e3f445a43c02993f7e1a8a8d4dbd6572909d"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "anyhow",
  "dashmap",
@@ -4878,9 +4869,8 @@ dependencies = [
 
 [[package]]
 name = "sparql_service"
-version = "0.3.49"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b4a31985f19d28a85da4a42a53adb35bf07846871c3545a98f3c76cf839e312"
+version = "0.3.59"
+source = "git+https://github.com/kickstage/rudof?rev=dd67a198aa9fcbc8bfaab9fe13b1d76094e45125#dd67a198aa9fcbc8bfaab9fe13b1d76094e45125"
 dependencies = [
  "colored",
  "const_format",

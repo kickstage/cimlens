@@ -10,6 +10,7 @@ import Changes from "./Changes";
 import { StudioForm } from "./Studio";
 import Palette from "./Palette";
 import Rules from "./Rules";
+import RuleRun from "./RuleRun";
 import Standards from "./Standards";
 import PluginManager from "./PluginManager";
 import { Mcp, Sections, Updates, type Section } from "./Settings";
@@ -129,6 +130,7 @@ function Dialogs() {
       {st.sharing?.asking ? <AskSharing /> : null}
       {st.palette ? <Palette studio={st.mode === "studio"} onClose={closePalette} onPick={app.goTo} onDefine={paletteDefine} onTable={paletteTable} /> : null}
       {st.rulesDialog ? <Rules onClose={() => app.setRulesDialog(false)} onRun={app.runRules} onStandards={() => (app.setRulesDialog(false), app.setStandards(true))} /> : null}
+      {st.ruleRunDialog && (st.ruleRun || st.ruleNote) ? <RuleRun /> : null}
       {st.xmlOf ? <XmlDialog label={st.xmlOf.label} tag={st.xmlOf.tag} files={st.xmlOf.files} onClose={() => app.setXmlOf(null)} /> : null}
       {st.refNew ? <RefPicker iri={st.refNew.iri} attribute={st.refNew.name} current={null} onClose={() => app.setRefNew(null)} onPick={(target) => app.commitAdd(st.refNew!, "", target)} /> : null}
       {st.refAt ? (

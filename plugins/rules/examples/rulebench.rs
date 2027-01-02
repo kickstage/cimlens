@@ -1,6 +1,9 @@
 //! Run a folder of rule files on CGMES files and report how long each took.
 //!
-//!   cargo run --release -p cimlens-rules --example rulebench -- [--only TEXT]... RULES_DIR PATH...
+//!   cargo run --release -p cimlens-rules --example rulebench -- [--only TEXT]... [--steps] [--stop-after SECONDS] [--findings FILE] RULES_DIR PATH...
+//!
+//! `--steps` also prints how far the rule at work is, and `--stop-after` stops the run as the Stop button does.
+//! `--findings` writes the findings to a file, sorted, to compare two runs.
 
 use cimlens::view::Session;
 use cimlens_rules::{self as rules, RuleFile};
@@ -10,15 +13,19 @@ use std::time::Instant;
 fn main() {
     let mut only: Vec<String> = Vec::new();
     let mut paths: Vec<PathBuf> = Vec::new();
+    let (mut steps, mut stop_after, mut findings) = (false, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--only" => only.push(args.next().expect("--only TEXT")),
+            "--steps" => steps = true,
+            "--findings" => findings = Some(PathBuf::from(args.next().expect("--findings FILE"))),
+            "--stop-after" => stop_after = Some(args.next().and_then(|s| s.parse::<f64>().ok()).expect("--stop-after SECONDS")),
             _ => paths.push(PathBuf::from(a)),
         }
     }
     if paths.len() < 2 {
-        eprintln!("usage: rulebench [--only TEXT]... RULES_DIR PATH...");
+        eprintln!("usage: rulebench [--only TEXT]... [--steps] [--stop-after SECONDS] [--findings FILE] RULES_DIR PATH...");
         std::process::exit(2);
     }
     let dir = paths.remove(0);
@@ -46,13 +53,29 @@ fn main() {
         &chosen,
         &shared,
         &mut |scope| session.rule_data(scope, &types),
+        &|class| session.subclasses(class),
         &mut |p| {
+            // How far a rule is comes several times a second: too much for a list of times.
+            if !p.rule.is_empty() {
+                if steps {
+                    println!("          {:<60} {} of {}", p.rule, p.rule_done, p.rule_total);
+                }
+                return;
+            }
             println!("  [{:>3}/{}] {:<5} {:<60} +{}   {} findings", p.done, p.total, p.stage, p.file, ms(last), p.findings);
             last = Instant::now();
         },
-        &|| false,
+        &|| stop_after.is_some_and(|after| clock.elapsed().as_secs_f64() >= after),
     );
     println!("rules: {} results in {}; {} skipped, {} failed, {} cut off", out.results.len(), ms(clock), out.skipped.len(), out.failed.len(), out.truncated.len());
+    if out.cancelled {
+        println!("stopped");
+    }
+    if let Some(file) = findings {
+        let mut lines: Vec<String> = out.results.iter().map(|r| format!("{}\t{}\t{}\t{}\t{}\t{}", r.set, r.rule, r.level, r.focus, r.path, r.message)).collect();
+        lines.sort();
+        std::fs::write(&file, lines.join("\n") + "\n").expect("the findings file to be written");
+    }
     for (file, why) in &out.failed {
         println!("  failed {file}: {}", why.chars().take(200).collect::<String>());
     }

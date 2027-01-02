@@ -80,6 +80,22 @@ impl Session {
         Some(out)
     }
 
+    /// The classes that inherit from `class`, however far down. The files of a model name the
+    /// class of an object and never its superclasses, so a rule that asks for an instance of
+    /// `Switch` can only accept a `Breaker` when it is told of it.
+    pub fn subclasses(&self, class: &str) -> Vec<String> {
+        let Some(schema) = &self.schema else { return Vec::new() };
+        let mut found = Vec::new();
+        let mut open: Vec<u32> = schema.class(class).into_iter().collect();
+        while let Some(c) = open.pop() {
+            for &sub in &schema.classes[c as usize].subs {
+                found.push(schema.classes[sub as usize].iri.clone());
+                open.push(sub);
+            }
+        }
+        found
+    }
+
     /// Take over what a rule run found. Results are matched to objects by
     /// id, so they must come from this model.
     pub fn set_rule_results(&mut self, results: &[RuleResult]) -> ValidationOut {

@@ -9,57 +9,66 @@ import { SharingStatus } from "./Sharing";
 import * as app from "./state";
 import { clock, useApp } from "./state";
 
-/** Where a rule run stands, and what the last one came to. */
+/**
+ * One line about a rule run while its dialog is closed: where it stands, or what it came to.
+ * The dialog has the rest, and what a file could not be run for.
+ */
 export function RunBar() {
   const r = useApp((st) => st.ruleRun);
   const n = useApp((st) => st.ruleNote);
+  const open = useApp((st) => st.ruleRunDialog);
+  if (open || (!r && !n)) return null;
   const p = r?.progress ?? null;
   const share = p && p.of > 0 ? p.done / p.of : 0;
+  const details = (
+    <Button variant="outline" size="sm" onClick={() => app.setRuleRunDialog(true)}>
+      Details
+    </Button>
+  );
+  if (r) {
+    return (
+      <div className="flex-none border-t bg-muted px-3 pt-1.5 pb-[7px] select-text" role="status">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <b>Running rules</b>
+          <span className="min-w-0 truncate">{!p ? "Reading the rule files…" : p.step}</span>
+          <span className="flex-1" />
+          {p ? (
+            <span className="text-muted-foreground">
+              file {Math.min(p.done + 1, p.of)} of {p.of} · {p.found.toLocaleString()} findings
+            </span>
+          ) : null}
+          <span className="flex-none tabular-nums">{clock(r.seconds)}</span>
+          {details}
+          <Hint text="Stops within a moment; the findings of the files that are finished are kept">
+            <Button variant="outline" size="sm" onClick={app.stopRules} disabled={r.stopping}>
+              {r.stopping ? "Stopping…" : "Stop"}
+            </Button>
+          </Hint>
+        </div>
+        <div className="relative mt-1.5 h-1 overflow-hidden rounded-sm bg-border">
+          <div className="h-full rounded-sm bg-primary transition-[width] duration-250 ease-out motion-safe:animate-pulse" style={{ width: `${Math.max(share * 100, 1.5)}%` }} />
+        </div>
+      </div>
+    );
+  }
+  if (!n) return null;
+  const failed = n.details.filter((line) => line.includes(" could not be run: ")).length;
   return (
-    <>
-      {r ? (
-        <div className="flex-none border-t bg-muted px-3 pt-1.5 pb-[7px] select-text" role="status">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <b>Running rules</b>
-            <span className="min-w-0 truncate">{!p ? "Reading the rule files…" : p.step}</span>
-            <span className="flex-1" />
-            {p ? (
-              <span className="text-muted-foreground">
-                file {Math.min(p.done + 1, p.of)} of {p.of} · {p.found.toLocaleString()} findings
-              </span>
-            ) : null}
-            <span className="flex-none tabular-nums">{clock(r.seconds)}</span>
-            <span className="w-9 flex-none text-right font-semibold tabular-nums">{Math.round(share * 100)}%</span>
-            <Hint text="Stops after the file at work; what was found so far is kept">
-              <Button variant="outline" size="sm" onClick={app.stopRules} disabled={r.stopping}>
-                {r.stopping ? "Stopping…" : "Stop"}
-              </Button>
-            </Hint>
-          </div>
-          <div className="relative mt-1.5 h-1 overflow-hidden rounded-sm bg-border">
-            <div className="h-full rounded-sm bg-primary transition-[width] duration-250 ease-out motion-safe:animate-pulse" style={{ width: `${Math.max(share * 100, 1.5)}%` }} />
-          </div>
-        </div>
-      ) : null}
-      {n ? (
-        <div className={cn("flex-none border-t bg-muted px-3 pt-1.5 pb-[7px] select-text", n.bad && "text-destructive")}>
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span>{n.text}</span>
-            <span className="flex-1" />
-            <Hint text="Dismiss">
-              <Button variant="ghost" size="icon-xs" onClick={() => app.setRuleNote(null)} aria-label="Dismiss">
-                <X />
-              </Button>
-            </Hint>
-          </div>
-          {n.details.map((line, i) => (
-            <div key={i} className="text-xs text-muted-foreground">
-              {line}
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </>
+    <div className={cn("flex-none border-t bg-muted px-3 py-1.5 select-text", n.bad && "text-destructive")}>
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="min-w-0 truncate">
+          {n.text}
+          {failed > 0 ? ` · ${failed} rule ${failed === 1 ? "file" : "files"} could not be run` : ""}
+        </span>
+        <span className="flex-1" />
+        {n.details.length > 0 ? details : null}
+        <Hint text="Dismiss">
+          <Button variant="ghost" size="icon-xs" onClick={() => app.setRuleNote(null)} aria-label="Dismiss">
+            <X />
+          </Button>
+        </Hint>
+      </div>
+    </div>
   );
 }
 

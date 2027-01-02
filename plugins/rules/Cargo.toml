@@ -12,9 +12,9 @@ cimlens = { path = "../.." }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # Rule sets are evaluated by rudof. Heavy, which is why this is a crate of its own.
-shacl = "0.3.49"
-rudof_rdf = { version = "0.3.49", default-features = false }
-sparql_service = "0.3.49"
+shacl = "0.3.59"
+rudof_rdf = { version = "0.3.59", default-features = false }
+sparql_service = "0.3.59"
 # Already part of rudof; used directly to read names and descriptions out of rule files.
 oxttl = "0.2"
 oxrdf = "0.3"

@@ -77,6 +77,8 @@ export type State = {
   ruleRun: { progress: RuleProgress | null; seconds: number; stopping: boolean } | null;
   /** What the last rule run came to; shown until dismissed. */
   ruleNote: { text: string; details: string[]; bad: boolean } | null;
+  /** Whether the dialog of the rule run is open; closed, the status bar has a line about the run. */
+  ruleRunDialog: boolean;
   /** Schema chosen by hand for this model; null leaves it to the model's namespace. */
   pickedSchema: string | null;
   /** Data: the loaded model. Studio: the schema it is read against, and the profiles of one's own. */
@@ -168,6 +170,7 @@ export const useApp = create<State>(() => ({
   changesStart: undefined,
   ruleRun: null,
   ruleNote: null,
+  ruleRunDialog: false,
   pickedSchema: null,
   mode: "data",
   studio: null,
@@ -248,7 +251,7 @@ export const profileOn = (names: string[]) => {
 export const unset = () => (detail()?.missing ?? []).filter((m) => profileOn(m.profiles));
 export const overlay = () => {
   const st = s();
-  return !!st.sourceForm || !!st.pluginForm || !!st.pluginOwn || !!st.pluginDone || !!st.studioForm || !!st.about || !!st.settings || st.rulesDialog || st.changesDialog || st.palette || !!st.xmlOf || !!st.comparison || !!st.refAt || !!st.refNew || !!st.sharing?.asking;
+  return !!st.sourceForm || !!st.pluginForm || !!st.pluginOwn || !!st.pluginDone || !!st.studioForm || !!st.about || !!st.settings || st.rulesDialog || (st.ruleRunDialog && (!!st.ruleRun || !!st.ruleNote)) || st.changesDialog || st.palette || !!st.xmlOf || !!st.comparison || !!st.refAt || !!st.refNew || !!st.sharing?.asking;
 };
 
 // Simple switches.
@@ -262,6 +265,7 @@ export const setRulesDialog = (rulesDialog: boolean) => set({ rulesDialog });
 export const setChangesDialog = (changesDialog: boolean) => set({ changesDialog });
 export const showChanges = (start?: ChangesStart) => set({ changesStart: start, changesDialog: true });
 export const setRuleNote = (ruleNote: State["ruleNote"]) => set({ ruleNote });
+export const setRuleRunDialog = (ruleRunDialog: boolean) => set({ ruleRunDialog });
 export const setRenaming = (renaming: number | null) => set({ renaming });
 export const setXmlOf = (xmlOf: State["xmlOf"]) => set({ xmlOf });
 export const setSourceForm = (sourceForm: State["sourceForm"]) => set({ sourceForm });

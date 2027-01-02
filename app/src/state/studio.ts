@@ -183,7 +183,7 @@ export const runRules = async (chosen: string[]) => {
   if (s().ruleRun || chosen.length === 0) return;
   set({ ruleNote: null });
   const started = Date.now();
-  set({ ruleRun: { progress: null, seconds: 0, stopping: false } });
+  set({ ruleRun: { progress: null, seconds: 0, stopping: false }, ruleRunDialog: true });
   const tick = setInterval(() => set((st) => ({ ruleRun: st.ruleRun && { ...st.ruleRun, seconds: (Date.now() - started) / 1000 } })), 500);
   try {
     // The run is a check the Rules plugin brings; which files it runs is the check's one value.
