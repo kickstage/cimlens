@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-mcp"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "An MCP server for CIMlens: the model on show, its problems and its schema, for AI clients on this computer"
 license = "MIT"
