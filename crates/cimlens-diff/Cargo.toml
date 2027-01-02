@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-diff"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Difference models (IEC 61970-552) for CIMlens: read, apply and write them, and compare two models"
 license = "MIT"

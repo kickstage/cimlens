@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-cimxml"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "CIMXML (CGMES 2.4.15 / 3.0) for CIMlens: read it as fast as the hardware allows, and write it back as it was but for what changed"
 license = "MIT"

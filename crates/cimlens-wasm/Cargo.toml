@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-wasm"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Runs CIMlens plugins that are loaded while the application runs: WebAssembly components, each in a sandbox"
 license = "MIT"

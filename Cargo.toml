@@ -1,6 +1,6 @@
 [package]
 name = "cimlens"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "CIMlens as a library: a loaded CGMES model with its schema and views, and what can be done with one"
 license = "MIT"

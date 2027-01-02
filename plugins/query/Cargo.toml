@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-query"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "SPARQL for CIMlens: queries answered from the loaded model's own indexes"
 license = "MIT"

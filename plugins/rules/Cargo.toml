@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-rules"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Rule sets (SHACL, with SPARQL constraints) for CIMlens: run them on the loaded model"
 license = "MIT"

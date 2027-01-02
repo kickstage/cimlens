@@ -1,6 +1,6 @@
 [package]
 name = "cimlens-diagrams"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Diagrams for CIMlens: the diagram layout a model brings along, read as lines and symbols"
 license = "MIT"

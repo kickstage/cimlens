@@ -1,7 +1,7 @@
 {
   "name": "cimlens-docs",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "description": "The CIMlens documentation as a site: published on the web, and built into the application as its help",
