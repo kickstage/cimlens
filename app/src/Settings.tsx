@@ -62,7 +62,7 @@ export function Updates(props: { nav: ReactNode; onClose: () => void; onLook: ()
               />
               Look for a new version when {info.name} starts
             </label>
-            <p className="mt-0.5 mb-1.5 text-xs text-muted-foreground">Looking sends the version in use and nothing about your models or this computer. A new version is downloaded only when you ask for it.</p>
+            <p className="mt-0.5 mb-1.5 text-xs text-muted-foreground">Looking sends only the version in use.</p>
             {error ? <DialogError className="mx-0 mt-1">{error}</DialogError> : null}
           </>
         ) : null}

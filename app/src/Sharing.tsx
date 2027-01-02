@@ -26,12 +26,10 @@ export function AskSharing() {
       primary={<Button onClick={() => app.share(true)}>Allow for this workspace</Button>}
     >
       <DialogBody className="select-text">
-        <p>An AI client connected to the MCP server wants to read the data of this model.</p>
-        <p className="my-2">
-          <b>What it reads is sent to whoever runs the AI model behind it.</b> Don't allow it for data that must not leave this computer.
+        <p>
+          An AI client wants to read this model. <b>What it reads is sent to whoever runs the AI model behind it.</b>
         </p>
-        <p className="my-2">If you allow it, clients read the objects and values of this workspace, run queries, rule sets and exports, and change the model. Changes show in this window and can be undone.</p>
-        <p className="mt-2 mb-0 text-xs text-muted-foreground">{ALWAYS} You can change your answer in the status bar.</p>
+        <p className="mt-2 mb-0">If you allow it, clients can also run queries, rule sets and exports, and change the model. Changes can be undone.</p>
       </DialogBody>
     </Dialog>
   );

@@ -6,7 +6,7 @@ import icon from "../src-tauri/icons/128x128@2x.png";
 // The maker's logo as markup, so that its lettering takes the colour of the text around it.
 import makerLogo from "./kickstage-logo.svg?raw";
 
-export type Found = { version: string; notes: string };
+export type Found = { version: string };
 type Info = { name: string; version: string; maker: string; legal: string; site: string; auto: boolean; found: Found | null; ready: boolean };
 
 /**
@@ -103,7 +103,6 @@ export default function About(props: { onClose: () => void; /** Look for a new v
             </span>
           </p>
           {status ? <p className="font-semibold">{status}</p> : null}
-          {i.found?.notes && !busy ? <pre className="mt-1.5 mb-0 max-h-[120px] overflow-auto font-sans text-xs whitespace-pre-wrap select-text">{i.found.notes}</pre> : null}
           {error ? <DialogError className="mx-0 mt-1">{error}</DialogError> : null}
         </div>
       </DialogBody>

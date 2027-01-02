@@ -30,7 +30,6 @@ pub struct Updates {
 #[derive(Serialize, Clone)]
 pub struct Found {
     version: String,
-    notes: String,
 }
 
 #[derive(Serialize)]
@@ -48,7 +47,7 @@ pub struct About {
 }
 
 fn found_of(update: &Update) -> Found {
-    Found { version: update.version.clone(), notes: update.body.clone().unwrap_or_default() }
+    Found { version: update.version.clone() }
 }
 
 /// Present while the user does not want the app to look for new versions by itself.
