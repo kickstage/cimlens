@@ -570,6 +570,10 @@ pub fn run(
     let mut scopes: Vec<u16> = files.iter().map(|(_, info)| info.scope).collect();
     scopes.sort_unstable();
     scopes.dedup();
+    // The engine keeps every thread it is given busy for as long as a rule takes. With threads of its own it
+    // leaves those of the application free: a search splits its work over them and would wait for a rule to end.
+    let engine_threads = rayon::ThreadPoolBuilder::new().thread_name(|i| format!("rules-{i}")).build().ok();
+    let engine_threads = &engine_threads;
     // Profile by profile, so only one copy of the data is held at a time.
     for scope in scopes {
         let of_scope: Vec<&(&RuleFile, &FileInfo)> = files.iter().filter(|(_, info)| info.scope == scope).collect();
@@ -614,7 +618,10 @@ pub fn run(
             let outcome = thread::scope(|scope| {
                 let validation = &mut validation;
                 let engine = watch.clone();
-                let job = scope.spawn(move || check(validation, parts, engine));
+                let job = scope.spawn(move || match engine_threads {
+                    Some(threads) => threads.install(|| check(validation, parts, engine)),
+                    None => check(validation, parts, engine),
+                });
                 // Rules with many objects that are not finished: checked and in all.
                 let mut at_work: HashMap<String, (usize, usize)> = HashMap::new();
                 let mut told = Instant::now();

@@ -633,6 +633,7 @@ dependencies = [
  "cimlens-cimxml",
  "oxrdf",
  "oxttl",
+ "rayon",
  "rudof_rdf",
  "serde",
  "serde_json",

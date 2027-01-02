@@ -18,6 +18,8 @@ sparql_service = "0.3.59"
 # Already part of rudof; used directly to read names and descriptions out of rule files.
 oxttl = "0.2"
 oxrdf = "0.3"
+# The rule engine gets threads of its own, see `run`.
+rayon = { workspace = true }
 
 [dev-dependencies]
 cimlens-cimxml = { workspace = true, features = ["test-support"] }
